@@ -17,7 +17,7 @@ test('installed shell contains all app dependencies and reloads offline without 
     ['/vendor/eng.traineddata.gz', 'OCR language data']
   ]);
   const network = [];
-  let online = true;
+  let online = true, status = 200;
   const context = vm.createContext({
     URL,
     location: {origin: 'https://safetap.test'},
@@ -41,7 +41,7 @@ test('installed shell contains all app dependencies and reloads offline without 
     fetch: async request => {
       network.push(request.url);
       if (!online) throw Error('Offline');
-      return {ok: true, clone() {return this;}};
+      return {status, ok: status === 200, clone() {return this;}};
     }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), context);
@@ -65,15 +65,24 @@ test('installed shell contains all app dependencies and reloads offline without 
     return response === undefined ? undefined : await response;
   };
   assert.equal((await dispatch('/', 'navigate')).url, '/index.html');
-  assert.equal((await dispatch('/js/offline-controller.js?v=42-scanner-flow')).url, '/js/offline-controller.js?v=42-scanner-flow');
+  assert.equal((await dispatch('/js/offline-controller.js?v=43-emergency-entry')).url, '/js/offline-controller.js?v=43-emergency-entry');
   assert.equal((await dispatch('/socket.io/socket.io.min.js')).url, '/socket.io/socket.io.min.js');
   assert.equal((await dispatch('/assets/alangilan-campus-2010.jpg')).url, '/assets/alangilan-campus-2010.jpg');
   assert.equal(await dispatch('/api/offline'), undefined);
   assert.equal(await dispatch('/api/session'), undefined);
   assert.equal(await dispatch('/health'), undefined);
   assert.equal(await dispatch('/socket.io/?transport=polling'), undefined);
+  assert.equal(await dispatch('/scanner.html', 'navigate'), undefined);
+  assert.equal(await dispatch('/school-login.html', 'navigate'), undefined);
+  online = true;
+  status = 503;
+  assert.equal((await dispatch('/index.html', 'navigate')).url, '/index.html');
+  assert.equal((await dispatch('/socket.io/socket.io.min.js')).url, '/socket.io/socket.io.min.js');
+  status = 403;
+  assert.equal((await dispatch('/', 'navigate')).status, 403);
+  status = 200;
   const before = network.length;
   online = true;
-  await dispatch('/app.js?v=42-scanner-flow');
+  await dispatch('/app.js?v=43-emergency-entry');
   assert.equal(network.length, before, 'unchanged versioned code does not download on reopening');
 });

@@ -11,6 +11,7 @@ const schema = {
     name: S,
     username: S,
     passwordHash: 'VARCHAR(200)',
+    authEpoch: "VARCHAR(40) DEFAULT ''",
     role: T,
     blockIds: J,
     active: B

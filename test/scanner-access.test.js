@@ -29,3 +29,45 @@ test('scanner registration, replacement, limited access and revocation', async t
  assert.equal((await req('/scanner/revoke',session,{},csrf)).status,200);
  assert.equal((await req('/scanner',replacement)).status,401);
 });
+test('scanner exposes minimal event metadata and shared browser replacement does not leave phantom devices', async t => {
+ const store = new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));
+ const instance = createApplication(store,{demo:true});t.after(()=>instance.close());
+ const req=(path,cookie,body,csrf)=>request(instance.app,{path:'/api'+path,method:body?'POST':'GET',headers:{cookie:cookie||'','x-csrf-token':csrf||''},body});
+ const data=r=>JSON.parse(r.body), cookie=r=>[r.headers['set-cookie']].flat()[0].split(';')[0];
+ const adminLogin=await req('/login','',{username:'admin',password:'SafeTapDemo123!'}),admin=cookie(adminLogin),adminCsrf=data(adminLogin).csrf;
+ const repLogin=await req('/login','',{username:'repit',password:'SafeTapDemo123!'}),rep=cookie(repLogin),repCsrf=data(repLogin).csrf;
+ const first=await req('/scanner/register',admin,{},adminCsrf),oldPhone=cookie(first);
+ await store.transact(db=>D.startEvent(db,db.users[0],{name:'Drill',area:'Assembly',type:'drill'}));
+ const access=data(await req('/scanner',oldPhone));
+ assert.deepEqual(Object.keys(access.event).sort(),['id','name','area','type','startedAt'].sort());
+ const second=await req('/scanner/register',rep+'; '+oldPhone,{},repCsrf),repPhone=cookie(second);
+ assert.equal((await req('/scanner',oldPhone)).status,401);
+ assert.equal(data(await req('/scanner/devices',admin)).devices.length,1);
+ assert.equal(data(await req('/scanner',repPhone)).userId,data(repLogin).user.id);
+ const newerAdmin=await req('/scanner/register',admin,{},adminCsrf),newAdminPhone=cookie(newerAdmin);
+ // A stale A cookie must not revoke A's newer registration on another browser.
+ await req('/scanner/register',rep+'; '+oldPhone,{},repCsrf);
+ assert.equal((await req('/scanner',newAdminPhone)).status,200);
+ assert.equal(data(await req('/scanner/devices',admin)).devices.length,2);
+ let options;
+ const transact=store.transact.bind(store);store.transact=(fn,o)=>{options=o;return transact(fn,o);};
+ const student=store.db.students[0],a=data(await req('/scanner',newAdminPhone));
+ const check=await req('/scanner/checkin',newAdminPhone,{method:'qr',credential:student.qrToken,eventId:a.event.id,submissionId:'scoped-arrival-test'},a.csrf);
+ assert.equal(check.status,200);assert.equal(options.scans.length,1);assert.equal(options.userId,a.userId);
+ assert.equal(typeof options.beforeLoad,'function');
+});
+test('representative login enrolls browser and scanner survives logout only for active evacuations', async t => {
+ const store=new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));
+ const instance=createApplication(store,{demo:true});t.after(()=>instance.close());
+ const req=(path,cookie,body,csrf)=>request(instance.app,{path:'/api'+path,method:body?'POST':'GET',headers:{cookie:cookie||'','x-csrf-token':csrf||''},body});
+ const login=await req('/login','',{username:'repit',password:'SafeTapDemo123!'});
+ const cookies=[login.headers['set-cookie']].flat().map(c=>c.split(';')[0]);
+ const phone=cookies.find(c=>c.startsWith('spartap_scanner='));assert.ok(phone);
+ await req('/logout',cookies.join('; '),{},JSON.parse(login.body).csrf);
+ assert.equal((await req('/state',phone)).status,401);
+ const access=JSON.parse((await req('/scanner',phone)).body);assert.equal(access.event,null);
+ await store.transact(db=>D.startEvent(db,db.users[0],{name:'Drill',area:'Assembly',type:'drill'}));
+ const active=JSON.parse((await req('/scanner',phone)).body);
+ const student=store.db.students.find(s=>store.db.users.find(u=>u.username==='repit').blockIds.includes(s.blockId));
+ assert.equal((await req('/scanner/checkin',phone,{method:'qr',credential:student.qrToken,eventId:active.event.id,submissionId:'signed-out-rep-scan'},active.csrf)).status,200);
+});

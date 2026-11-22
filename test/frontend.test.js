@@ -329,6 +329,51 @@ test('scanner stops showing an old event when the server switches events', async
   assert(e.node('#toast').textContent.includes('event changed'));
 });
 
+test('signed-in QR scanner starts once, cancels a pending camera on navigation and rejects late decodes', async () => {
+  const e = await ready();
+  const permission = Promise.withResolvers();
+  let starts = 0, stops = 0, decode;
+  e.context.Html5Qrcode = class {
+    async start(camera, config, onRead) { starts++; decode = onRead; await permission.promise; }
+    async stop() { stops++; }
+    clear() {}
+  };
+  e.run('state.page="scanner";state.method="qr";state.config.qrAvailable=true;render()');
+  const opening = e.run('startQr()');
+  await e.run('startQr()');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(starts, 1);
+  await e.run('action({dataset:{action:"navigate",page:"dashboard"}})');
+  assert.equal(e.run('state.page'), 'dashboard');
+  permission.resolve();
+  await opening;
+  assert.equal(stops, 1);
+  decode(e.db.students[0].qrToken);
+  assert.equal(e.run('state.queue.length'), 0);
+  assert.equal(e.run('state.scanner'), null);
+});
+
+test('signed-in QR callbacks stay bound to their event and stop releases the camera', async () => {
+  const e = await ready();
+  let decode, stopped = 0;
+  e.context.Html5Qrcode = class {
+    async start(camera, config, onRead) { decode = onRead; }
+    async stop() { stopped++; }
+    clear() {}
+  };
+  e.run('state.page="scanner";state.method="qr";state.config.qrAvailable=true;render()');
+  await e.run('startQr()');
+  assert.equal(e.node('[data-action="qr"]').hidden, true);
+  e.run('state.pack.event = {...state.pack.event, id:"next-event"}');
+  decode(e.db.students[0].qrToken);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(e.run('state.queue.length'), 0);
+  await e.run('action({dataset:{action:"stop-reader"}})');
+  assert.equal(stopped, 1);
+  assert.equal(e.node('#qr-stop').hidden, true);
+  assert.equal(e.node('[data-action="qr"]').disabled, false);
+});
+
 test('scanner displays NFC on desktop and mobile, with a start button and unsupported-device feedback', async () => {
   const e = await ready();
   e.run('state.page="scanner";render()');
@@ -417,6 +462,26 @@ test('offline reload recovers the session before uploading and refuses another a
   await assert.rejects(other.run('syncQueue()'), /account that saved/);
   assert.equal(other.run('state.queue.length'), 1);
   assert.equal(other.db.checkins.length, 0);
+});
+
+test('prepared app reopens during a gateway outage and respects an explicit authentication failure', async () => {
+  const e = await ready();
+  e.setNetwork(true);
+  await e.run('refresh(false)');
+  const originalFetch = e.context.fetch;
+  e.context.fetch = async () => ({ok: false, status: 503, json: async () => { throw Error('HTML gateway response'); }});
+  e.run('state.user=null;state.csrf=null;state.data=null;state.page="scanner"');
+  await e.run('boot()');
+  assert.equal(e.run('state.user.id'), e.user.id);
+  assert.equal(e.run('state.online'), false);
+  assert.match(e.node('#app').innerHTML, /Scan IDs/);
+  e.context.fetch = async (url, options) => url.endsWith('/session')
+    ? {ok: false, status: 401, json: async () => ({error: 'Please sign in again.'})}
+    : originalFetch(url, options);
+  e.run('state.user=null;state.data=null');
+  await e.run('boot()');
+  assert.equal(e.run('state.user'), null);
+  assert.match(e.node('#app').innerHTML, /Back|Sign in/);
 });
 
 test('online refresh automatically saves NFC and QR IDs; offline reload retains scans', async () => {

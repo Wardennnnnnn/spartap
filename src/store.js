@@ -23,6 +23,7 @@ function decodeRow(table, row) {
 class MemoryStore {
   constructor(db, file = null) {
     this.db = structuredClone(db);
+    for (const user of this.db.users) user.authEpoch ??= '';
     this.file = file;
     this.tail = Promise.resolve();
     this.sessions = new MemorySessionStore();
@@ -35,8 +36,9 @@ class MemoryStore {
     await this.tail;
     return structuredClone(this.db.users.find(user => user[field] === value));
   }
-  transact(fn) {
+  transact(fn, options = {}) {
     const job = this.tail.then(async () => {
+      await options.beforeLoad?.();
       const next = structuredClone(this.db);
       const result = await fn(next);
       if (this.file) {
@@ -59,6 +61,10 @@ class MysqlStore {
   constructor(pool) {
     this.pool = pool;
     this.sessions = new MysqlSessionStore(pool);
+  }
+  async scannerEvent() {
+    const [rows] = await this.pool.query("SELECT id, name, area, type, startedAt FROM events WHERE status='active' LIMIT 1");
+    return rows[0] || null;
   }
   async findUser(field, value) {
     if (!['id', 'username'].includes(field)) throw new Error('Invalid user lookup.');
@@ -98,6 +104,7 @@ class MysqlStore {
       await conn.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
       await conn.beginTransaction();
       await conn.query('SELECT id FROM app_lock WHERE id=1 FOR UPDATE');
+      await options.beforeLoad?.(conn);
       const before = options.scans
         ? await require('./scan-data').loadScanData(conn, options.scans, options.userId, decodeRow)
         : await this.load(conn),
@@ -163,8 +170,15 @@ async function mysqlPool() {
   }
   return mysql.createPool(poolConfig());
 }
+async function ensureAuthEpoch(pool) {
+  const [columns] = await pool.query("SHOW COLUMNS FROM users LIKE 'authEpoch'");
+  if (columns.length) return;
+  try { await pool.query("ALTER TABLE users ADD COLUMN authEpoch VARCHAR(40) DEFAULT ''"); }
+  catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error; }
+}
 async function migrate(pool) {
   for (const sql of [...migrations, sessionMigration, deviceMigration]) await pool.query(sql);
+  await ensureAuthEpoch(pool);
 }
 async function initialize() {
   const pool = await mysqlPool();
@@ -204,6 +218,7 @@ async function createStore({
   const pool = await mysqlPool();
   try {
     await pool.query('SELECT id FROM app_lock LIMIT 1');
+    await ensureAuthEpoch(pool);
     await pool.query(deviceMigration);
     try {
       await pool.query('SELECT tokenHash FROM app_sessions LIMIT 0');

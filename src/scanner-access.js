@@ -5,14 +5,30 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 module.exports = function mountScanner({app, store, auth, io}) {
   const memory = new Map();
   const cookieOptions = {httpOnly: true, sameSite: 'strict', secure: process.env.COOKIE_SECURE === '1', path: '/', maxAge: 365 * 86400000};
-  async function save(userId, row) {
+  const deviceToken = req => String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('spartap_scanner='))?.slice(16);
+  async function save(userId, row, previousToken) {
     if (store.pool) {
-      if (!row) await store.pool.execute('DELETE FROM scanner_devices WHERE userId = ?', [userId]);
-      else await store.pool.execute('INSERT INTO scanner_devices (userId, tokenHash, csrf) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE tokenHash=VALUES(tokenHash), csrf=VALUES(csrf)', [userId, row.tokenHash, row.csrf]);
-    } else if (row) memory.set(userId, row); else memory.delete(userId);
+      const conn = await store.pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        await conn.query('SELECT id FROM app_lock WHERE id=1 FOR UPDATE');
+        if (row && previousToken && /^[a-f0-9]{64}$/.test(previousToken)) {
+          await conn.execute('DELETE FROM scanner_devices WHERE tokenHash = ? AND userId <> ?', [hash(previousToken), userId]);
+        }
+        if (!row) await conn.execute('DELETE FROM scanner_devices WHERE userId = ?', [userId]);
+        else await conn.execute('INSERT INTO scanner_devices (userId, tokenHash, csrf) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE tokenHash=VALUES(tokenHash), csrf=VALUES(csrf)', [userId, row.tokenHash, row.csrf]);
+        await conn.commit();
+      } catch (error) { await conn.rollback(); throw error; }
+      finally { conn.release(); }
+    } else {
+      if (row && previousToken && /^[a-f0-9]{64}$/.test(previousToken)) {
+        for (const [owner, registered] of memory) if (owner !== userId && registered.tokenHash === hash(previousToken)) memory.delete(owner);
+      }
+      if (row) memory.set(userId, row); else memory.delete(userId);
+    }
   }
   async function device(req) {
-    const token = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('spartap_scanner='))?.slice(16);
+    const token = deviceToken(req);
     domain.need(token && /^[a-f0-9]{64}$/.test(token), 'Register this browser after signing in.', 401);
     let row;
     if (store.pool) {
@@ -31,7 +47,13 @@ module.exports = function mountScanner({app, store, auth, io}) {
     if (store.pool) { const [rows] = await store.pool.query('SELECT userId FROM scanner_devices'); return rows; }
     return [...memory.keys()].map(userId => ({userId}));
   }
-  app.locals.scannerAccess = {list: listDevices, clear: () => memory.clear()};
+  async function enroll(req, res, user) {
+    try { if ((await device(req)).user.id === user.id) return; } catch (error) { if (error.status !== 401) throw error; }
+    const token = randomBytes(32).toString('hex'), csrf = randomBytes(24).toString('hex');
+    await save(user.id, {tokenHash: hash(token), csrf}, deviceToken(req));
+    res.cookie('spartap_scanner', token, cookieOptions);
+  }
+  app.locals.scannerAccess = {enroll, list: listDevices, snapshot: () => structuredClone([...memory.entries()]), clear: () => memory.clear()};
   route('get', '/api/scanner/devices', async (req, res) => {
     const {user} = await auth.authenticate(req); domain.admin(user);
     const db = await store.read(['users']);
@@ -45,7 +67,7 @@ module.exports = function mountScanner({app, store, auth, io}) {
     const {user, session} = await auth.authenticate(req);
     domain.need(auth.originOK(req) && req.headers['x-csrf-token'] === session.csrf, 'Session verification failed.', 403);
     const token = randomBytes(32).toString('hex'), csrf = randomBytes(24).toString('hex');
-    await save(user.id, {tokenHash: hash(token), csrf});
+    await save(user.id, {tokenHash: hash(token), csrf}, deviceToken(req));
     res.cookie('spartap_scanner', token, cookieOptions).json({ok: true});
   });
   route('post', '/api/scanner/revoke', async (req, res) => {
@@ -58,20 +80,35 @@ module.exports = function mountScanner({app, store, auth, io}) {
   });
   route('get', '/api/scanner', async (req, res) => {
     const {user, csrf} = await device(req);
-    const db = await store.read(['events']);
-    res.json({userId: user.id, name: user.name, csrf, event: db.events.find(e => e.status === 'active') || null});
+    let event;
+    if (store.scannerEvent) event = await store.scannerEvent();
+    else {
+      const db = await store.read(['events']);
+      const active = db.events.find(e => e.status === 'active');
+      event = active ? Object.fromEntries(['id', 'name', 'area', 'type', 'startedAt'].map(key => [key, active[key]])) : null;
+    }
+    res.json({userId: user.id, name: user.name, csrf, event});
   });
   route('post', '/api/scanner/checkin', async (req, res) => {
     const {user, csrf} = await device(req);
     domain.need(auth.originOK(req) && req.headers['x-csrf-token'] === csrf, 'Scanner verification failed.', 403);
     domain.need(['qr', 'nfc'].includes(req.body.method), 'Scan a QR or NFC credential.');
+    const input = {eventId: req.body.eventId, method: req.body.method, credential: req.body.credential, submissionId: req.body.submissionId, capturedAt: domain.now()};
+    const tokenHash = hash(deviceToken(req));
     const result = await store.transact(async db => {
       const current = db.users.find(u => u.id === user.id && u.active);
       domain.need(current, 'Account inactive.', 401);
       const event = db.events.find(e => e.id === req.body.eventId && e.status === 'active');
       domain.need(event, 'No active evacuation. Refresh the scanner.', 409);
-      return domain.checkin(db, current, {...req.body, capturedAt: domain.now()});
-    });
+      return domain.checkin(db, current, input);
+    }, {scans: [input], userId: user.id, beforeLoad: async conn => {
+      let valid;
+      if (conn) {
+        const [rows] = await conn.execute('SELECT userId FROM scanner_devices WHERE userId = ? AND tokenHash = ? AND csrf = ?', [user.id, tokenHash, csrf]);
+        valid = rows.length > 0;
+      } else valid = memory.get(user.id)?.tokenHash === tokenHash && memory.get(user.id)?.csrf === csrf;
+      domain.need(valid, 'Scanner registration is missing or revoked.', 401);
+    }});
     io.emit('invalidate', {at: domain.now()});
     res.json(result);
   });

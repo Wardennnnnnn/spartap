@@ -263,3 +263,27 @@ test('editing student preserves a verified UID unless explicitly cleared; UID un
   });
   assert.equal(f.student.nfcUid, null);
 });
+test('offline credentials reassigned before sync cannot mark a different student safe', () => {
+  for (const method of ['nfc', 'qr']) {
+    const f = eventFixture(), other = f.db.students.find(s => s.id !== f.student.id);
+    f.student.nfcUid = '04A1B2C3D4E5F6';
+    const credential = method === 'nfc' ? f.student.nfcUid : f.student.qrToken;
+    if (method === 'nfc') { f.student.nfcUid = null; other.nfcUid = credential; }
+    else { f.student.qrToken = 'rotated-qr'; other.qrToken = credential; }
+    assert.throws(() => D.checkin(f.db, f.rep, scan(f, {method, credential, studentId: f.student.id})), /different student/);
+    assert.equal(f.db.checkins.length, 0);
+    const result = D.checkin(f.db, f.rep, scan(f, {method, credential, studentId: undefined}));
+    assert.equal(result.studentId, other.id);
+  }
+});
+test('block transfer cannot strand attendance in an open class', () => {
+  const f = eventFixture(), target = f.db.blocks.find(b => b.id !== f.student.blockId), originalBlock = f.student.blockId;
+  const update = {...f.student, blockId: target.id};
+  assert.throws(() => D.saveStudent(f.db, f.admin, update), /Remove this student/);
+  assert.equal(f.student.blockId, originalBlock);
+  const attendance = f.db.attendance.find(a => a.studentId === f.student.id);
+  attendance.present = false;
+  D.saveStudent(f.db, f.admin, update);
+  assert.equal(f.student.blockId, target.id);
+  assert.equal(f.db.participants[0].blockId, originalBlock);
+});

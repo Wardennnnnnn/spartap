@@ -39,7 +39,7 @@ function fakePool({populated = false, failStudent = false} = {}) {
           const table = sql.match(/INSERT INTO `([^`]+)`/)?.[1];
           if (!table || !working) throw Error('Unexpected insert');
           if (table === 'students' && failStudent) throw Error('Simulated student insert failure');
-          working[table].push(Object.fromEntries(Object.entries(schema[table]).map(([field, type], i) => [field, type === 'JSON' ? JSON.parse(args[i]) : args[i]])));
+          working[table].push(Object.fromEntries(sql.match(/\(([^)]+)\) VALUES/)[1].split(',').map((column, i) => { const field = column.trim().replaceAll('`', ''); return [field, schema[table][field] === 'JSON' ? JSON.parse(args[i]) : args[i]]; })));
           return [{}];
         }
       };

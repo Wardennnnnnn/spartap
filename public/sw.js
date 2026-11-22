@@ -1,7 +1,7 @@
 'use strict';
 
-const VERSION = 'safetap-shell-v42-scanner-flow';
-const BUILD = '42-scanner-flow';
+const VERSION = 'safetap-shell-v43-emergency-entry';
+const BUILD = '43-emergency-entry';
 const SCRIPTS = [
   '/theme.js', '/app.js', '/js/device-store.js', '/js/assets.js',
   '/js/registrations.js', '/js/student-directory.js', '/js/scanners.js', '/js/offline-controller.js', '/js/views.js'
@@ -13,6 +13,7 @@ const SHELL = [
   '/assets/fonts/OpenSans-Bold.ttf', '/manifest.webmanifest', '/assets/spartap-icon.svg', '/assets/spartap-icon-192.png', '/assets/spartap-icon-512.png', '/assets/alangilan-campus-2010.jpg',
   '/assets/cics-floorplan.png', '/socket.io/socket.io.min.js'
 ];
+const gatewayUnavailable = status => [502, 503, 504].includes(status);
 const SHELL_PATHS = new Set(SHELL.map(file => file.split('?')[0]));
 
 self.addEventListener('install', event => {
@@ -43,7 +44,17 @@ self.addEventListener('fetch', event => {
     url.pathname.startsWith('/api/') || url.pathname === '/health' || socketTransport) return;
 
   if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).catch(() => caches.match('/index.html')));
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
+    event.respondWith((async () => {
+      const shell = await caches.match('/index.html');
+      try {
+        const response = await fetch(event.request);
+        return shell && gatewayUnavailable(response.status) ? shell : response;
+      } catch (error) {
+        if (shell) return shell;
+        throw error;
+      }
+    })());
     return;
   }
   if (SHELL_PATHS.has(url.pathname)) {
@@ -54,6 +65,7 @@ self.addEventListener('fetch', event => {
       if (cached && url.searchParams.get('v') === BUILD) return cached;
       try {
         const response = await fetch(event.request);
+        if (cached && gatewayUnavailable(response.status)) return cached;
         if (response.ok) {
           const cache = await caches.open(VERSION);
           await cache.put(event.request, response.clone());

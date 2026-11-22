@@ -40,8 +40,8 @@ test('real MySQL: TLS, directory migration, restart-persistent sessions, and dup
     assert.deepEqual(await new MysqlSessionStore(pool).get(token), session);
     const restarted = new MysqlStore(pool);
     const event = await restarted.transact(current => {
-      const user = current.users[0];
-      const c = D.openClass(current, user, {blockId: current.blocks[0].id, roomId: 'F3-3'});
+      const user = current.users.find(u => u.role === 'admin');
+      const c = D.openClass(current, user, {blockId: current.students[0].blockId, roomId: 'F3-3'});
       D.updateClass(current, user, c.id, {studentId: current.students[0].id, present: true});
       return D.startEvent(current, user, {name: 'Cloud test', type: 'drill', area: 'Test assembly'});
     });

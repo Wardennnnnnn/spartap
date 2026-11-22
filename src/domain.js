@@ -109,6 +109,7 @@ function baseDb({
       }));
     }
   }
+  for (const user of db.users) user.authEpoch = '';
   return db;
 }
 function saveStudent(db, user, input) {
@@ -124,6 +125,10 @@ function saveStudent(db, user, input) {
     id: randomUUID(),
     qrToken: randomBytes(24).toString('hex')
   };
+  if (input.id && student.blockId !== input.blockId) {
+    const openClasses = new Set(db.classes.filter(c => c.status === 'open').map(c => c.id));
+    need(!db.attendance.some(a => a.studentId === student.id && a.present && openClasses.has(a.classId)), 'Remove this student from current class attendance before changing their block.', 409);
+  }
   Object.assign(student, {
     studentNumber,
     name,
@@ -165,6 +170,8 @@ function saveRep(db, user, input) {
     id: randomUUID(),
     role: 'rep'
   };
+  if (existing && (input.password || existing.active !== (input.active !== false))) row.authEpoch = randomUUID();
+  if (!existing) row.authEpoch = '';
   Object.assign(row, {
     name,
     username,
@@ -179,6 +186,7 @@ function saveRep(db, user, input) {
 function publicUser(user) {
   const {
     passwordHash,
+    authEpoch,
     ...safe
   } = user;
   return safe;
@@ -301,6 +309,9 @@ function resolveStudent(db, input) {
     s = db.students.find(s => s.id === input.studentId);
   }
   need(s && s.active, 'Student/credential is not registered or is inactive.', 404);
+  if (['nfc', 'qr'].includes(input.method) && input.studentId != null) {
+    need(input.studentId === s.id, 'This credential now belongs to a different student. Ask an administrator to review the saved scan.', 409);
+  }
   return s;
 }
 function checkin(db, user, input) {

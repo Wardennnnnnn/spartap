@@ -44,7 +44,7 @@ test('admin approval, OTP single use, resend, limits, purpose separation and pas
  const result=await req('otp/verify',{email:payload.email,purpose:'reset',code:sent.at(-1).code,challenge:reset.data.challenge,password:'NewPassword123!'});
  assert.equal(result.status,200);
  assert.ok(verifyPassword('NewPassword123!',(await store.findUser('id',user.id)).passwordHash));
- assert.equal(await store.sessions.get(token),undefined);
+ assert.ok(await store.sessions.get(token)); // TTL cleanup retains rows; proof binding revokes access.
 });
 test('OTP locks after five guesses, expires and is invalidated by removal or resend',async()=>{
  const {req,link,repo,sent,user}=setup();await link();

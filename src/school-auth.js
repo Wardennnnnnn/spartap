@@ -11,7 +11,7 @@ function createRepository(store) {
  return fn => {
   const job = tail.then(async () => {
    if (!store.pool) return fn(memory);
-   ready ||= store.pool.query(migration).then(() => store.pool.query("INSERT IGNORE INTO school_auth_state (id,data) VALUES (1, ?)", [JSON.stringify(memory)]));
+   ready ||= store.pool.query(migration).then(() => store.pool.query("INSERT IGNORE INTO school_auth_state (id,data) VALUES (1, ?)", [JSON.stringify(memory)])).catch(error => { ready = null; throw error; });
    await ready;
    const conn = await store.pool.getConnection();
    try {
@@ -87,9 +87,13 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
   const eligible=await repo(s=>{
    for(const [key,v] of Object.entries(s.pending)) if(v.expires<=now) delete s.pending[key];
    for(const [key,v] of Object.entries(s.limits)) if(v.day!==day) delete s.limits[key];
-   const keys=['email:'+email,'ip:'+req.ip];
-   for(const key of keys) { const v=s.limits[key]; D.need(!v || now-v.last>=60000 && v.count<(key.startsWith('ip:')?30:5),'Please wait 60 seconds. Daily send limit may apply.',429); }
-   for(const key of keys) { const v=s.limits[key];s.limits[key]={day,last:now,count:(v?.count||0)+1}; }
+   const emailKey='email:'+email, ipKey='ip:'+req.ip;
+   const emailLimit=s.limits[emailKey], ipLimit=s.limits[ipKey];
+   D.need(!emailLimit || now-emailLimit.last>=60000 && emailLimit.count<5,'Please wait 60 seconds. Daily send limit may apply.',429);
+   const burst=ipLimit && now-(ipLimit.windowStart||0)<60000 ? ipLimit.burst||0 : 0;
+   D.need(!ipLimit || ipLimit.count<300 && burst<30,'Too many email requests from this network. Try again later.',429);
+   s.limits[emailKey]={day,last:now,count:(emailLimit?.count||0)+1};
+   s.limits[ipKey]={day,last:now,count:(ipLimit?.count||0)+1,windowStart:burst ? ipLimit.windowStart : now,burst:burst+1};
    delete s.pending[pendingKey];
    if(!s.links[email]) return false;
    s.pending[pendingKey]={hash:hashPassword(code),challenge:digest(challenge),userId:s.links[email].userId,expires:now+600000,attempts:0};return true;
@@ -121,7 +125,8 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
   const user=await store.findUser('id',userId);D.need(user?.active,'Account inactive.',403);
   if(purpose==='reset') {
    await store.transact(db=>{const target=db.users.find(u=>u.id===userId && u.active);D.need(target,'Account inactive.',403);target.passwordHash=hashPassword(req.body.password);D.audit(db,target,'password.reset','School email verification');});
-   await store.sessions.deleteUser(userId);
+   // Existing sessions fail password-bound proof checks. Leave TTL cleanup to
+   // the session store so a concurrent NEW-password sign-in stays valid.
    return res.json({ok:true,message:'Password updated. Sign in with your new password.'});
   }
   await issueSession(req,res,user);

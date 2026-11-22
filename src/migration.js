@@ -4,6 +4,8 @@ const {schema} = require('./schema');
 const {TABLES} = require('./domain');
 const {MysqlStore, migrate} = require('./store');
 const selected = ['blocks', 'rooms', 'users', 'students'];
+// v1 directory snapshots exclude runtime authorization-generation metadata.
+const exportSchema = Object.fromEntries(selected.map(table => [table, Object.fromEntries(Object.entries(schema[table]).filter(([field]) => field !== 'authEpoch'))]));
 const fail = message => { throw new Error(message); };
 
 function validateTables(tables) {
@@ -11,9 +13,9 @@ function validateTables(tables) {
   for (const table of selected) {
     const ids = new Set();
     for (const row of tables[table]) {
-      const fields = Object.keys(schema[table]);
+      const fields = Object.keys(exportSchema[table]);
       if (!row || Object.keys(row).length !== fields.length || fields.some(f => !Object.hasOwn(row, f))) fail(`Invalid field set in ${table}.`);
-      for (const [field, type] of Object.entries(schema[table])) {
+      for (const [field, type] of Object.entries(exportSchema[table])) {
         const value = row[field];
         if (field === 'nfcUid' && value === null) continue;
         if (type.startsWith('VARCHAR')) {
@@ -57,7 +59,7 @@ function validateTables(tables) {
   return tables;
 }
 function canonical(tables) {
-  return Object.fromEntries(selected.map(t => [t, [...tables[t]].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(row => Object.fromEntries(Object.keys(schema[t]).map(f => [f, row[f]])))]));
+  return Object.fromEntries(selected.map(t => [t, [...tables[t]].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(row => Object.fromEntries(Object.keys(exportSchema[t]).map(f => [f, row[f]])))]));
 }
 function checksum(tables) { return createHash('sha256').update(JSON.stringify(canonical(tables))).digest('hex'); }
 function snapshot(db) {
@@ -94,7 +96,7 @@ async function importSnapshot(pool, database, data, {dryRun = false} = {}) {
     await conn.query('SELECT id FROM app_lock WHERE id=1 FOR UPDATE');
     await assertEmpty(conn, database);
     for (const table of selected) {
-      const fields = Object.keys(schema[table]);
+      const fields = Object.keys(exportSchema[table]);
       for (const row of data.tables[table]) {
         const values = fields.map(f => schema[table][f] === 'JSON' ? JSON.stringify(row[f]) : row[f]);
         await conn.execute(`INSERT INTO \`${table}\` (${fields.map(f => '`' + f + '`').join(',')}) VALUES (${fields.map(() => '?').join(',')})`, values);

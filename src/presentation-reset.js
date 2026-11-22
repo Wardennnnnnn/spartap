@@ -1,5 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
+const fs=require('node:fs/promises');
+const path=require('node:path');
 const D=require('./domain');
 const tables=['attendance','participants','checkins','submissions','classes','events','audit'];
 module.exports=({app,store,auth,io})=>{
@@ -36,7 +38,11 @@ module.exports=({app,store,auth,io})=>{
     const school=await app.locals.schoolAuthRepository(s=>structuredClone(s));
     const devices=await app.locals.scannerAccess.list();
     const history=await store.read(tables);
-    const backup={id:backupId,createdAt,school,devices,history};
+    const backup={id:backupId,createdAt,school,devices:app.locals.scannerAccess.snapshot(),history};
+    if(store.file){
+     await fs.mkdir(path.dirname(store.file),{recursive:true});
+     await fs.writeFile(`${store.file}.presentation-${backupId}.backup.json`,JSON.stringify(backup),{flag:'wx',mode:0o600});
+    }
     store.presentationBackups ||= [];store.presentationBackups.push(backup);
     counts={...Object.fromEntries(tables.map(t=>[t,history[t].length])),devices:devices.length,emails:Object.keys(school.links).length};
     await store.transact(db=>{for(const table of tables)db[table]=[];});

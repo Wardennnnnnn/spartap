@@ -25,12 +25,15 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="error-text" data-error role="alert">
       </div><button class="btn primary" type="submit">Sign in</button>
       </form>
+      <p><a class="btn primary" href="/scanner.html">Emergency scanner</a></p><p>Registered phones can scan during an evacuation without signing in.</p>
       <div class="login-auth-links"><a href="/school-login.html?reset=1">Forgot password?</a><a class="btn" href="/school-login.html">Sign in with school email</a></div>
       </div>
       </section>
       </main>`;
   }
   function render() {
+    // A rerender replaces the camera preview element. Release its reader first.
+    state.scanner?.stop()?.catch(() => {});
     if (!state.user || !state.data) return login();
     if (state.page === 'registrations' && state.user.role !== 'admin') state.page = 'dashboard';
     const nav = visibleNav();
@@ -245,7 +248,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
         <p id="reader-status" class="reader-status" role="status">${reading ? 'NFC reader on' : 'NFC reader off'}</p>
         <div class="actions scan-actions">${btn('Start NFC scan', 'nfc', 'primary', `${!event ? 'disabled' : ''} ${reading ? 'hidden' : ''}`)}${btn('Stop reader', 'stop-reader', 'primary', `id="stop-reader" ${state.nfcState === 'idle' ? 'hidden disabled' : ''}`)}</div></div>`;
     } else if (state.method === 'qr') {
-      reader = `<div id="camera"></div><div class="scan-target"><div class="scan-icon">${icon('qr')}</div><h2>Scan student QR</h2>${btn('Open camera', 'qr', 'primary', !state.config.qrAvailable || !event ? 'disabled' : '')}</div>${!state.config.qrAvailable ? '<div class="notice">QR unavailable. Use NFC or search.</div>' : ''}`;
+      reader = `<div id="camera"></div><div class="scan-target"><div class="scan-icon">${icon('qr')}</div><h2>Scan student QR</h2><div class="actions scan-actions">${btn('Open camera', 'qr', 'primary', state.scanner ? 'hidden disabled' : !state.config.qrAvailable || !event ? 'disabled' : '')}${btn('Stop camera', 'stop-reader', 'primary', `id="qr-stop" ${state.scanner ? (state.scanner.cancelled ? 'disabled' : '') : 'hidden disabled'}`)}</div></div>${!state.config.qrAvailable ? '<div class="notice">QR unavailable. Use NFC or search.</div>' : ''}`;
     } else {
       reader = `<label class="field">Find student<input id="scan-search" type="search" placeholder="Name or student number" autocomplete="off"></label><div id="candidates">${empty('Enter at least 2 characters', '')}</div>`;
     }

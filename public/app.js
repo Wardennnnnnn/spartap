@@ -176,6 +176,11 @@ async function api(url, body) {
       network: true
     });
   }
+  if ([502, 503, 504].includes(res.status)) {
+    state.online = false;
+    updateConnectionUI();
+    throw Object.assign(new Error('SparTap is temporarily unavailable. Your saved scans stay on this phone.'), {network: true, status: res.status});
+  }
   const data = await res.json();
   if (!res.ok) throw Object.assign(new Error(friendlyError(data.error || 'Request failed.')), {
     status: res.status
@@ -326,7 +331,7 @@ async function connectSocket() {
       if (connectSocket.timer) return;
       connectSocket.timer = setTimeout(() => {
         connectSocket.timer = null;
-        refresh(!$('#modal').open && !['scanner', 'students', 'attendance', 'team'].includes(state.page)).catch(() => {});
+        refresh(!$('#modal').open && !['scanner', 'students', 'attendance', 'team', 'registrations'].includes(state.page)).catch(() => {});
       }, state.page === 'scanner' ? 5000 : 500);
     });
     state.socket.on('connect', () => {
@@ -741,6 +746,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') resumeConnection();
 });
 window.addEventListener('pageshow', () => resumeConnection());
+let checkingEmergency = false;
+async function checkEmergencyAccess() {
+  if (state.user || checkingEmergency || !navigator.onLine) return;
+  checkingEmergency = true;
+  try {
+    const response = await fetch('/api/scanner', {cache: 'no-store'});
+    if (response.ok && (await response.json()).event && !state.user) window.location.assign('/scanner.html');
+  } catch {} finally { checkingEmergency = false; }
+}
+setInterval(checkEmergencyAccess, 10000);
 async function boot() {
   try {
     state.queue = (await localGet('queue')) || [];
@@ -759,6 +774,7 @@ async function boot() {
         state.user = null;
         state.csrf = null;
         login();
+        await checkEmergencyAccess();
         return;
       }
       state.csrf = auth.csrf;

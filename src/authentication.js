@@ -1,6 +1,7 @@
 'use strict';
 
-const {randomBytes} = require('node:crypto');
+const {randomBytes, createHmac, timingSafeEqual} = require('node:crypto');
+const sessionProof = (user, token) => createHmac('sha256', user.passwordHash).update(`${token}:${user.authEpoch || ''}`).digest('hex').slice(0, 48);
 const domain = require('./domain');
 const {verifyPassword} = require('./security');
 
@@ -22,10 +23,12 @@ function createAuthentication(store) {
       await sessions.delete(token);
       throw new domain.Fault('Account is inactive.', 401);
     }
-    return {
-      user,
-      session
-    };
+    const proof = sessionProof(user, token);
+    if (typeof session.csrf !== 'string' || session.csrf.length !== proof.length || !timingSafeEqual(Buffer.from(session.csrf), Buffer.from(proof))) {
+      await sessions.delete(token);
+      throw new domain.Fault('Account access changed. Please sign in again.', 401);
+    }
+    return {user, session};
   }
   const originOK = req => {
     if (!req.headers.origin) return true;
@@ -39,11 +42,13 @@ function createAuthentication(store) {
     return req.headers.origin === `${protocol}://${host}`;
   };
   async function issueSession(req, res, user, redirect = false) {
+    const current = await store.findUser('id', user.id);
+    domain.need(current?.active && current.passwordHash === user.passwordHash && (current.authEpoch || '') === (user.authEpoch || ''), 'Account access changed. Please sign in again.', 401);
     await sessions.delete(cookie(req));
     const token = randomBytes(32).toString('hex'),
       session = {
         userId: user.id,
-        csrf: randomBytes(24).toString('hex'),
+        csrf: sessionProof(user, token),
         expires: Date.now() + 12 * 3600000
       };
     await sessions.set(token, session);
@@ -55,6 +60,7 @@ function createAuthentication(store) {
       maxAge: 12 * 3600000,
       path: '/'
     });
+    if (user.role === 'rep') await req.app.locals.scannerAccess?.enroll(req, res, user);
     if (redirect) return res.redirect('/');
     res.json({
       user: domain.publicUser(user),
