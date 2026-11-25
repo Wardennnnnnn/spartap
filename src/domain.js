@@ -351,10 +351,12 @@ function checkin(db, user, input) {
     status = check.status;
     audit(db, user, `checkin.${status}`, `${event.name}: ${student.studentNumber}`);
   }
+  const block = db.blocks.find(b => b.id === student.blockId);
   const result = {
     status,
     studentId: student.id,
     name: student.name,
+    section: block ? `${block.program} ${block.code}` : '',
     checkinId: check.id
   };
   db.submissions.push({

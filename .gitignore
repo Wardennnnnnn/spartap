@@ -34,3 +34,6 @@ coverage/
 /*.tar.gz
 /*CNAME*.txt
 *.log
+
+/playwright-report/
+/test-results/

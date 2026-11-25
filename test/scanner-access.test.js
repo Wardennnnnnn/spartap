@@ -55,6 +55,12 @@ test('scanner exposes minimal event metadata and shared browser replacement does
  const check=await req('/scanner/checkin',newAdminPhone,{method:'qr',credential:student.qrToken,eventId:a.event.id,submissionId:'scoped-arrival-test'},a.csrf);
  assert.equal(check.status,200);assert.equal(options.scans.length,1);assert.equal(options.userId,a.userId);
  assert.equal(typeof options.beforeLoad,'function');
+ const summary=data(await req('/scanner/summary',newAdminPhone));
+ assert.equal(summary.eventId,a.event.id);assert.ok(summary.additional >= 1);
+ assert.ok(summary.sections.length);assert.equal('people' in summary,false);
+ assert.equal((await req('/scanner/summary')).status,401);
+ const retried=await req('/scanner/checkin',newAdminPhone,{method:'qr',credential:student.qrToken,eventId:a.event.id,submissionId:'scoped-arrival-test'},a.csrf);
+ assert.deepEqual(data(retried),data(check));
 });
 test('representative login enrolls browser and scanner survives logout only for active evacuations', async t => {
  const store=new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));

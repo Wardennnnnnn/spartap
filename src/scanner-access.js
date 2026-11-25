@@ -89,6 +89,21 @@ module.exports = function mountScanner({app, store, auth, io}) {
     }
     res.json({userId: user.id, name: user.name, csrf, event});
   });
+  route('get', '/api/scanner/summary', async (req, res) => {
+    const {user} = await device(req);
+    const db = await store.read(['events', 'participants', 'checkins']);
+    const event = db.events.find(e => e.status === 'active');
+    if (!event) return res.json({eventId: null, sections: []});
+    const summary = domain.eventSummary(db, event.id, user);
+    const sections = new Map();
+    for (const p of summary.people) {
+      if (!sections.has(p.blockId)) sections.set(p.blockId, {id: p.blockId, label: p.blockLabel, total: 0, safe: 0, additional: 0});
+      const row = sections.get(p.blockId);
+      if (p.expected) { row.total++; if (p.safe) row.safe++; }
+      else if (p.safe) row.additional++;
+    }
+    res.json({eventId: event.id, total: summary.total, safe: summary.safe, additional: summary.additional, sections: [...sections.values()]});
+  });
   route('post', '/api/scanner/checkin', async (req, res) => {
     const {user, csrf} = await device(req);
     domain.need(auth.originOK(req) && req.headers['x-csrf-token'] === csrf, 'Scanner verification failed.', 403);
