@@ -9,3 +9,6 @@
 #pending:not(:empty) { font-weight: 700; border-left: 4px solid currentColor; padding-left: 12px; }
 #camera { width: 100%; overflow: hidden; }
 .login-box :focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
+
+.login-brand-row { flex-wrap: wrap; gap: 12px; }
+.login-brand-row .theme-toggle { max-width: 100%; white-space: normal; }

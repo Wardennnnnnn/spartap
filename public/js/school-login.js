@@ -69,7 +69,7 @@ $('change-email').onclick = () => {
   challenge = null; $('code-form').hidden = true; $('email-form').hidden = false;
   $('password').value = $('confirm-password').value = '';
   $('login-title').textContent = purpose === 'reset' ? 'Reset your password' : 'Sign in with school email';
-  $('intro').textContent = 'We’ll send a code to the school email linked to your SparTap account.';
+  $('intro').textContent = purpose === 'reset' ? 'Enter your linked school email to receive a password reset code.' : 'We’ll send a code to the school email linked to your SparTap account.';
   $('google-option').hidden = !googleEnabled || purpose === 'reset';
   $('email').focus(); status('Enter your linked school email.');
 };

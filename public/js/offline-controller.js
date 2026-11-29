@@ -112,8 +112,8 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
         if (acknowledged.size < scans.length) break;
       }
       if (accepted || rejected) {
-        if (state.page !== 'scanner') showResult(`${accepted} saved to server or already recorded · ${review} waiting for administrator approval · ${rejected} need attention.`, rejected ? 'error' : '');
-        toast(`Sync: ${accepted} saved or already recorded · ${review} awaiting review · ${rejected} need attention.`);
+        if (state.page !== 'scanner') showResult(`${accepted - review} saved to server or already recorded · ${review} waiting for administrator approval · ${rejected} need attention.`, rejected ? 'error' : '');
+        toast(`Sync: ${accepted - review} saved or already recorded · ${review} awaiting review · ${rejected} need attention.`);
         // A failed dashboard refresh must not turn an acknowledged upload into
         // an apparent failure or put committed records back into the queue.
         await refresh(false).catch(() => {});

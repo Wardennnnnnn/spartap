@@ -1,7 +1,7 @@
 'use strict';
 
-const VERSION = 'safetap-shell-v43-emergency-entry';
-const BUILD = '43-emergency-entry';
+const VERSION = 'safetap-shell-v46-presentation-fixes';
+const BUILD = '46-presentation-fixes';
 const SCRIPTS = [
   '/theme.js', '/app.js', '/js/device-store.js', '/js/assets.js',
   '/js/registrations.js', '/js/student-directory.js', '/js/scanners.js', '/js/offline-controller.js', '/js/views.js'
