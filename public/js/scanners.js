@@ -90,9 +90,9 @@ globalThis.SafeTapScanners = {create({state, currentEvent, record, ui}) {
     if (status) status.textContent = state.nfcState === 'reading' ? 'NFC reader on' : state.nfcState === 'starting' ? 'Starting NFC…' : 'NFC reader off';
   }
   async function startNfc() {
-    if (!('NDEFReader' in window)) return showResult('NFC scanning is not available in this browser. Use Android Chrome with NFC switched on, or choose QR code or Search.', 'error');
+    if (!('NDEFReader' in window)) return showResult('NFC unavailable. Use Android Chrome, QR, or Search.', 'error');
     const eventId = currentEvent()?.id;
-    if (!eventId) return showResult('Start an evacuation or download an active event before scanning.', 'error');
+    if (!eventId) return showResult('Start or download an evacuation before scanning.', 'error');
     if (state.page !== 'scanner' || state.method !== 'nfc' || state.nfcController) return;
     const controller = new AbortController();
     state.nfcController = controller;
@@ -104,14 +104,14 @@ globalThis.SafeTapScanners = {create({state, currentEvent, record, ui}) {
       reader.onreading = event => {
         if (controller.signal.aborted || state.page !== 'scanner' || state.method !== 'nfc' || currentEvent()?.id !== eventId) return;
         const uid = String(event.serialNumber || '').replace(/[:\s-]/g, '').toUpperCase();
-        if (!uid || !/^[0-9A-F]{4,40}$/.test(uid) || uid.length % 2 !== 0) return showResult('The phone could not read this ID number. Try again, or use QR code or Search.', 'error');
+        if (!uid || !/^[0-9A-F]{4,40}$/.test(uid) || uid.length % 2 !== 0) return showResult('Card unreadable. Retry or use QR or Search.', 'error');
         if (uid === lastUid && Date.now() - lastReadAt < 2000) return;
         lastUid = uid;
         lastReadAt = Date.now();
         record({method:'nfc', credential:uid});
       };
       reader.onreadingerror = () => {
-        if (!controller.signal.aborted) showResult('Could not read the ID. Hold it still near the phone and try again.', 'error');
+        if (!controller.signal.aborted) showResult('Card unreadable. Hold it near the phone and retry.', 'error');
       };
       await reader.scan({signal: controller.signal});
       if (controller.signal.aborted) return;
@@ -122,7 +122,7 @@ globalThis.SafeTapScanners = {create({state, currentEvent, record, ui}) {
       state.nfcController = null;
       state.nfcState = 'idle';
       updateNfcUI();
-      showResult(e.name === 'NotAllowedError' ? 'NFC permission was denied. Allow NFC for this site, then try again.' : 'The NFC reader could not start. Check that NFC is switched on and try again.', 'error');
+      showResult(e.name === 'NotAllowedError' ? 'NFC access denied. Allow NFC and retry.' : 'NFC unavailable. Enable NFC and retry.', 'error');
     }
   }
   return {stopReaders, startQr, startNfc, updateNfcUI};

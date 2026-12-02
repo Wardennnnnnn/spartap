@@ -65,7 +65,7 @@ test('installed shell contains all app dependencies and reloads offline without 
     return response === undefined ? undefined : await response;
   };
   assert.equal((await dispatch('/', 'navigate')).url, '/index.html');
-  assert.equal((await dispatch('/js/offline-controller.js?v=50-nfc-registration')).url, '/js/offline-controller.js?v=50-nfc-registration');
+  assert.equal((await dispatch('/js/offline-controller.js?v=51-ui-copy')).url, '/js/offline-controller.js?v=51-ui-copy');
   assert.equal((await dispatch('/socket.io/socket.io.min.js')).url, '/socket.io/socket.io.min.js');
   assert.equal((await dispatch('/assets/alangilan-campus-2010.jpg')).url, '/assets/alangilan-campus-2010.jpg');
   assert.equal(await dispatch('/api/offline'), undefined);
@@ -83,6 +83,6 @@ test('installed shell contains all app dependencies and reloads offline without 
   status = 200;
   const before = network.length;
   online = true;
-  await dispatch('/app.js?v=50-nfc-registration');
+  await dispatch('/app.js?v=51-ui-copy');
   assert.equal(network.length, before, 'unchanged versioned code does not download on reopening');
 });

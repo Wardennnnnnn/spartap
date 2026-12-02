@@ -7,9 +7,9 @@
   <title>School sign-in · SparTap</title>
   <link rel="icon" href="/assets/spartap-icon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/fonts/OpenSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/fonts.css?v=46-presentation-fixes">
-  <link rel="stylesheet" href="/styles.css?v=46-presentation-fixes">
-  <script src="/theme.js?v=46-presentation-fixes"></script>
+  <link rel="stylesheet" href="/fonts.css?v=51-ui-copy">
+  <link rel="stylesheet" href="/styles.css?v=51-ui-copy">
+  <script src="/theme.js?v=51-ui-copy"></script>
 </head>
 <body>
   <main class="login-page">
@@ -20,21 +20,21 @@
       </div>
       <div class="login-message">
         <h1>Know who’s here.<br>Know who’s safe.</h1>
-        <p>Record classroom attendance and account for students during evacuations.</p>
+        <p>Attendance and evacuation tracking.</p>
       </div>
     </section>
     <section class="login-panel" aria-labelledby="login-title">
       <div class="login-box school-login-box">
-        <h2 id="login-title">Sign in with school email</h2>
-        <p id="intro">We’ll send a code to the school email linked to your SparTap account.</p>
+        <h2 id="login-title">School email sign-in</h2>
+        <p id="intro">Use your linked school email.</p>
         <div id="google-option" hidden>
           <a class="btn auth-alternative" id="google" href="/api/auth/google/start">Continue with Google</a>
-          <div class="auth-divider"><span>or use an email code</span></div>
+          <div class="auth-divider"><span>or</span></div>
         </div>
         <select id="purpose" hidden aria-label="Sign-in purpose"><option value="login">Sign in</option><option value="reset">Reset password</option></select>
         <form id="email-form">
           <label class="field" for="email">School email<input type="email" id="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="191" aria-describedby="status"></label>
-          <button class="btn primary" id="send" disabled>Send sign-in code</button>
+          <button class="btn primary" id="send" disabled>Send code</button>
         </form>
         <form id="code-form" hidden>
           <p class="auth-recipient" id="recipient"></p>
@@ -44,15 +44,15 @@
             <p class="auth-help" id="password-help">Use 12–128 characters.</p>
             <label class="field" for="confirm-password">Confirm new password<input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label>
           </div>
-          <button class="btn primary" id="verify">Verify and sign in</button>
+          <button class="btn primary" id="verify">Sign in</button>
           <div class="auth-code-actions"><button type="button" class="btn" id="resend">Resend code</button><button type="button" class="btn" id="change-email">Change email</button></div>
         </form>
         <p id="status" class="auth-status" role="status" aria-live="polite">Checking sign-in options…</p>
         <a id="reset-link" class="auth-reset-link" href="/school-login.html?reset=1">Forgot password?</a>
-        <p class="login-foot"><a href="/">Back to password sign-in</a></p>
+        <p class="login-foot"><a href="/">Password sign-in</a></p>
       </div>
     </section>
   </main>
-  <script src="/js/school-login.js?v=46-presentation-fixes"></script>
+  <script src="/js/school-login.js?v=51-ui-copy"></script>
 </body>
 </html>

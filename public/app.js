@@ -173,14 +173,14 @@ async function api(url, body) {
   } catch (e) {
     state.online = false;
     updateConnectionUI();
-    throw Object.assign(new Error('Cannot reach SparTap. Check your connection and try again.'), {
+    throw Object.assign(new Error('Connection failed. Check your network and retry.'), {
       network: true
     });
   }
   if ([502, 503, 504].includes(res.status)) {
     state.online = false;
     updateConnectionUI();
-    throw Object.assign(new Error('SparTap is temporarily unavailable. Your saved scans stay on this phone.'), {network: true, status: res.status});
+    throw Object.assign(new Error('Service unavailable. Scans remain saved on this device.'), {network: true, status: res.status});
   }
   if (res.status === 401 && url !== '/login' && state.user && generation === sessionGeneration) {
     await clearSession();
@@ -318,14 +318,14 @@ async function refresh(renderPage = true) {
       await stopReaders();
       if ($('#modal').open) $('#modal').close();
       render();
-      toast('Evacuation event changed. Review the event before scanning.');
+      toast('Event changed. Review before scanning.');
     } else if (renderPage || state.page === 'scanner' && (
       state.method === 'qr' && previousConfig.qrAvailable !== state.config.qrAvailable
     )) render();
   } catch (e) {
     if (e.status === 401) {
       state.online = false;
-      toast('Sign in again to upload records. Your saved scans are still on this phone.');
+      toast('Sign in to upload. Saved scans remain on this device.');
       if (generation === sessionGeneration) await clearSession();
       throw e;
     } else {
@@ -402,11 +402,11 @@ function offlineReadiness() {
 }
 function studentForm(id) {
   const s = id ? state.data.students.find(s => s.id === id) : {};
-  formModal(id ? 'Edit student' : 'Register student', 'Use a unique student number. Each student gets a QR code automatically.', 'student', `<input type="hidden" name="id" value="${esc(s.id || '')}"><div class="form-grid">${field('name', 'Full name', 'text', s.name || '', 'required maxlength="120"')}${field('studentNumber', 'Student number', 'text', s.studentNumber || '', 'required maxlength="40"')}${selectField('blockId', 'Program / block', blockOptions(s.blockId))}${btn('Tap NFC card', 'enroll-nfc', '', 'id="enroll-nfc"')}<p id="enroll-nfc-status" role="status" aria-live="polite">Use Android Chrome with NFC enabled. Tap a card, review the UID, then Save.</p>${field('nfcUid', id ? 'NFC ID (leave blank to keep current ID)' : 'NFC ID (optional)', 'text', '', 'placeholder="04:A1:B2:C3:D4:E5"')}<div class="full"><label class="checkbox-label"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>Active student</label>${id ? '<label class="checkbox-label"><input type="checkbox" name="clearNfc">Remove existing NFC ID</label>' : ''}</div></div>`);
+  formModal(id ? 'Edit student' : 'Register student', 'QR codes are generated automatically.', 'student', `<input type="hidden" name="id" value="${esc(s.id || '')}"><div class="form-grid">${field('name', 'Full name', 'text', s.name || '', 'required maxlength="120"')}${field('studentNumber', 'Student number', 'text', s.studentNumber || '', 'required maxlength="40"')}${selectField('blockId', 'Program / block', blockOptions(s.blockId))}${btn('Tap NFC card', 'enroll-nfc', '', 'id="enroll-nfc"')}<p id="enroll-nfc-status" role="status" aria-live="polite">Android Chrome required. Tap a card, then save.</p>${field('nfcUid', id ? 'NFC UID (blank keeps current card)' : 'NFC UID (optional)', 'text', '', 'placeholder="04:A1:B2:C3:D4:E5"')}<div class="full"><label class="checkbox-label"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>Active student</label>${id ? '<label class="checkbox-label"><input type="checkbox" name="clearNfc">Remove NFC card</label>' : ''}</div></div>`);
 }
 function repForm(id) {
   const u = id ? state.data.reps.find(u => u.id === id) : {};
-  formModal(id ? 'Edit representative' : 'Add representative', 'Representatives manage assigned classes and can scan all CICS blocks in an evacuation.', 'rep', `<input type="hidden" name="id" value="${esc(u.id || '')}">${field('name', 'Name', 'text', u.name || '', 'required')}${id ? field('username', 'Username', 'text', u.username || '', 'required') + field('password', 'New password (optional)', 'password', '', 'minlength="12" maxlength="128"') : field('email', 'School email', 'email', '', 'required') + '<p>The representative opens school email sign-in → Forgot password to verify their email and set a password.</p>'}<p><small>Assigned blocks</small></p>${state.data.blocks.map(b => `<label class="checkbox-label"><input type="checkbox" name="blockIds" value="${b.id}" ${u.blockIds?.includes(b.id) ? 'checked' : ''}>${esc(b.program + ' ' + b.code + ' · ' + b.term)}</label>`).join('')}<label class="checkbox-label"><input type="checkbox" name="active" ${u.active !== false ? 'checked' : ''}>Account enabled</label>`);
+  formModal(id ? 'Edit representative' : 'Add representative', '', 'rep', `<input type="hidden" name="id" value="${esc(u.id || '')}">${field('name', 'Name', 'text', u.name || '', 'required')}${id ? field('username', 'Username', 'text', u.username || '', 'required') + field('password', 'New password (optional)', 'password', '', 'minlength="12" maxlength="128"') : field('email', 'School email', 'email', '', 'required') + '<p>Use Forgot password in school email sign-in to set a password.</p>'}<p><small>Assigned blocks</small></p>${state.data.blocks.map(b => `<label class="checkbox-label"><input type="checkbox" name="blockIds" value="${b.id}" ${u.blockIds?.includes(b.id) ? 'checked' : ''}>${esc(b.program + ' ' + b.code + ' · ' + b.term)}</label>`).join('')}<label class="checkbox-label"><input type="checkbox" name="active" ${u.active !== false ? 'checked' : ''}>Account enabled</label>`);
 }
 async function action(el) {
   const a = el.dataset.action,
@@ -417,7 +417,7 @@ async function action(el) {
     const status = $('#enroll-nfc-status');
     const input = $('#modal').querySelector('[name="nfcUid"]');
     if (!status || !input) return;
-    if (!('NDEFReader' in window)) { status.textContent = 'NFC requires Android Chrome and an NFC-capable phone. You can also enter the UID below.'; return; }
+    if (!('NDEFReader' in window)) { status.textContent = 'Use Android Chrome with NFC, or enter the UID.'; return; }
     enrollmentReaderController?.abort();
     const controller = new AbortController();
     enrollmentReaderController = controller;
@@ -426,18 +426,18 @@ async function action(el) {
       reader.onreading = event => {
         if (controller.signal.aborted || !$('#modal').open) return;
         const uid = String(event.serialNumber || '').replace(/[:\s-]/g, '').toUpperCase();
-        if (!/^[0-9A-F]{4,40}$/.test(uid) || uid.length % 2) { status.textContent = 'Could not read the card UID. Try another tap.'; return; }
+        if (!/^[0-9A-F]{4,40}$/.test(uid) || uid.length % 2) { status.textContent = 'UID unreadable. Tap the card again.'; return; }
         input.value = uid;
         const clear = $('#modal').querySelector('[name="clearNfc"]');
         if (clear) clear.checked = false;
-        status.textContent = 'Card read: ' + uid + '. Review the student details, then Save to register this card.';
+        status.textContent = 'Card read: ' + uid + '. Review and save to link this card.';
         controller.abort();
       };
-      reader.onreadingerror = () => { if (!controller.signal.aborted) status.textContent = 'Could not read the card. Hold it near the NFC antenna and try again.'; };
+      reader.onreadingerror = () => { if (!controller.signal.aborted) status.textContent = 'Card unreadable. Hold it near the NFC antenna.'; };
       await reader.scan({signal: controller.signal});
-      if (!controller.signal.aborted) status.textContent = 'Ready. Hold the student card against the phone.';
+      if (!controller.signal.aborted) status.textContent = 'Ready. Tap the student card.';
     } catch (error) {
-      if (!controller.signal.aborted) status.textContent = 'NFC could not start. Enable NFC and allow browser access, then try again.';
+      if (!controller.signal.aborted) status.textContent = 'Enable NFC and allow browser access, then retry.';
     }
     return;
   }
@@ -467,7 +467,7 @@ async function action(el) {
     return;
   }
   if (a === 'choose-building') {
-    return modal('Choose building', 'View rooms and recorded attendance by building.', `<div class="building-options">${BUILDINGS.map(building => `<button type="button" class="building-option" data-action="select-building" data-id="${building.id}" aria-pressed="${state.building === building.id}">${icon('building')}<span><strong>${esc(building.name)}</strong><small>${building.id === 'cics' ? 'Room overview available' : 'No room data yet'}</small></span>${state.building === building.id ? icon('check') : ''}</button>`).join('')}</div>`);
+    return modal('Choose building', '', `<div class="building-options">${BUILDINGS.map(building => `<button type="button" class="building-option" data-action="select-building" data-id="${building.id}" aria-pressed="${state.building === building.id}">${icon('building')}<span><strong>${esc(building.name)}</strong><small>${building.id === 'cics' ? 'Room overview available' : 'No room data yet'}</small></span>${state.building === building.id ? icon('check') : ''}</button>`).join('')}</div>`);
   }
   if (a === 'select-building') {
     if (!BUILDINGS.some(building => building.id === id)) return;
@@ -501,35 +501,35 @@ async function action(el) {
     const activeStudents = state.data.students.filter(student => student.active).length;
     const openSessions = state.data.classes.filter(c => c.status === 'open').length;
     return formModal(emergency ? 'Start actual emergency' : 'Start evacuation drill', emergency
-      ? 'Use for a real disaster or immediate threat. Students marked present in open classes will be expected; classes without attendance remain unknown.'
-      : 'Students marked present in today’s open classes will be expected. Classes without attendance remain unknown.', 'event',
-    `<input type="hidden" name="type" value="${emergency ? 'emergency' : 'drill'}">${field('name', emergency ? 'Disaster or incident' : 'Drill name', 'text', emergency ? '' : 'Earthquake drill', `placeholder="${emergency ? 'e.g. Earthquake, flood, or fire' : 'Earthquake drill'}" required`)}${field('area', 'Evacuation area', 'text', '', 'placeholder="Designated campus assembly point" required')}<div class="notice">${activeStudents ? `${activeStudents} active student records are available.` : 'No active student records are loaded. Import the roster before relying on student counts.'} ${openSessions} open class sessions today. Only students marked present in open sessions enter the expected list; verify attendance and update times.</div>`);
+      ? 'For an actual incident. Expected students are based on open-class attendance. Unrecorded attendance remains unknown.'
+      : 'Expected students are based on open-class attendance. Unrecorded attendance remains unknown.', 'event',
+    `<input type="hidden" name="type" value="${emergency ? 'emergency' : 'drill'}">${field('name', emergency ? 'Disaster or incident' : 'Drill name', 'text', emergency ? '' : 'Earthquake drill', `placeholder="${emergency ? 'e.g. Earthquake, flood, or fire' : 'Earthquake drill'}" required`)}${field('area', 'Evacuation area', 'text', '', 'placeholder="Designated campus assembly point" required')}<div class="notice">${activeStudents ? `${activeStudents} active students.` : 'No active students. Import the roster first.'} ${openSessions} open sessions. Verify class attendance before starting.</div>`);
   }
-  if (a === 'close-event') return formModal('End evacuation event', 'Late offline uploads will require admin review. Ending an event does not mean every room is physically cleared.', 'close-event', `<input type="hidden" name="id" value="${id}"><div class="notice">${state.data.active.unaccounted} expected students have not arrived yet.</div><label class="checkbox-label"><input type="checkbox" required>I have reviewed the remaining students and want to end this event.</label>`);
+  if (a === 'close-event') return formModal('End evacuation event', 'Late uploads require review. Ending the event does not confirm room clearance.', 'close-event', `<input type="hidden" name="id" value="${id}"><div class="notice">${state.data.active.unaccounted} expected students have not arrived yet.</div><label class="checkbox-label"><input type="checkbox" required>I have reviewed the remaining students.</label>`);
   if (a === 'open-class') {
     const blocks = state.data.blocks.filter(b => state.user.role === 'admin' || state.user.blockIds.includes(b.id));
-    if (!blocks.length) return toast('No blocks are assigned to you. Ask an administrator to assign your block.');
+    if (!blocks.length) return toast('No assigned blocks. Contact an administrator.');
     const automatic = state.user.role === 'rep' && blocks.length === 1;
     const blockField = automatic
       ? `<input type="hidden" name="blockId" value="${esc(blocks[0].id)}"><div class="notice info"><strong>${esc(blockName(blocks[0].id))}</strong><br>${esc(blocks[0].term)} · Your assigned block</div>`
       : selectField('blockId', 'Block', blockOptions('', true));
-    return formModal('Open class session', automatic ? 'Choose your current classroom. Your assigned block is already selected.' : 'Select your block and its current classroom. Mark present students after opening.', 'class', blockField + selectField('roomId', 'Current room', roomOptions('')));
+    return formModal('Open class session', automatic ? 'Select the classroom.' : 'Select the block and classroom.', 'class', blockField + selectField('roomId', 'Current room', roomOptions('')));
   }
-  if (a === 'move-class') return formModal('Move class to another room', 'The next evacuation will use this room for the class.', 'move-class', `<input type="hidden" name="id" value="${id}">${selectField('roomId', 'New room', roomOptions(state.data.classes.find(c => c.id === id).roomId))}`);
-  if (a === 'end-class') return formModal('Close classroom attendance', 'This class will not be included in future evacuations unless you open a new session.', 'end-class', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>Class has ended; close the session.</label>`);
-  if (a === 'add-block') return formModal('Add academic block', 'Program, block code, and term together identify a block.', 'block', selectField('program', 'Program', '<option value="IT">BS Information Technology</option><option value="CS">BS Computer Science</option>') + field('code', 'Block code', 'text', '', 'placeholder="3101" required') + field('term', 'Academic term', 'text', '2026–2027 / 1st semester', 'required'));
+  if (a === 'move-class') return formModal('Move class', 'Applies to the next evacuation.', 'move-class', `<input type="hidden" name="id" value="${id}">${selectField('roomId', 'New room', roomOptions(state.data.classes.find(c => c.id === id).roomId))}`);
+  if (a === 'end-class') return formModal('Close session', 'Excludes this class from future evacuations until reopened.', 'end-class', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>I confirm the class has ended.</label>`);
+  if (a === 'add-block') return formModal('Add block', '', 'block', selectField('program', 'Program', '<option value="IT">BS Information Technology</option><option value="CS">BS Computer Science</option>') + field('code', 'Block code', 'text', '', 'placeholder="3101" required') + field('term', 'Academic term', 'text', '2026–2027 / 1st semester', 'required'));
   if (a === 'add-student' || a === 'edit-student') return studentForm(id);
   if (a === 'add-rep' || a === 'edit-rep') return repForm(id);
   if (a === 'import') return formModal('Import students', 'CSV columns: studentNumber,name,blockId,nfcUid. Select a block below as the default when blockId is blank. All rows are validated before any are saved.', 'import', selectField('defaultBlock', 'Default block', blockOptions()) + '<label class="field">CSV file<input type="file" name="file" accept=".csv,text/csv" required></label><p><small>Example: DEMO-101,Jamie Santos,,04AABBCC</small></p>');
   if (a === 'student-qr') {
     const result = await api(`/students/${id}/qr`);
-    return modal('Student QR card', 'Print this card or save it to the student’s phone.', `<div class="center"><img class="qr-image" src="${result.image}" alt="SparTap QR for ${esc(result.student.name)}"><h2>${esc(result.student.name)}</h2><p>${esc(result.student.studentNumber)} · ${esc(blockName(result.student.blockId))}</p><small>Present to a representative at the assembly point.</small></div><div class="form-footer">${btn('Replace QR code', 'rotate-qr', 'danger', `data-id="${id}"`)}${btn('Print / PDF', 'print', 'primary')}</div>`);
+    return modal('Student QR card', 'Print or save this card.', `<div class="center"><img class="qr-image" src="${result.image}" alt="SparTap QR for ${esc(result.student.name)}"><h2>${esc(result.student.name)}</h2><p>${esc(result.student.studentNumber)} · ${esc(blockName(result.student.blockId))}</p><small>Present at the assembly point.</small></div><div class="form-footer">${btn('Replace QR code', 'rotate-qr', 'danger', `data-id="${id}"`)}${btn('Print / PDF', 'print', 'primary')}</div>`);
   }
-  if (a === 'rotate-qr') return formModal('Replace QR code', 'The old QR code will stop working. Download the offline student list again after replacing it.', 'rotate-qr', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>Replace this student’s QR code.</label>`);
+  if (a === 'rotate-qr') return formModal('Replace QR code', 'Invalidates the current QR code. Refresh offline downloads afterward.', 'rotate-qr', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>Replace this student’s QR code.</label>`);
   if (a === 'reference') return modal('Campus floor-plan reference', '', '<img class="reference-image" src="/assets/cics-floorplan.png" alt="CICS building floor-plan reference">');
   if (a === 'confirm-student') {
     const s = offlineController.students().find(student => student.id === id);
-    return formModal('Confirm student arrival', 'Verify the student is physically with you at the evacuation area.', 'confirm', `<input type="hidden" name="studentId" value="${id}"><input type="hidden" name="method" value="${el.dataset.method}"><h3>${esc(s.name)}</h3><p>${esc(s.studentNumber)} · ${esc(blockName(s.blockId))}</p><label class="checkbox-label"><input type="checkbox" required>I verified this student’s identity and arrival.</label>`);
+    return formModal('Confirm student arrival', 'Confirm the student is at the assembly point.', 'confirm', `<input type="hidden" name="studentId" value="${id}"><input type="hidden" name="method" value="${el.dataset.method}"><h3>${esc(s.name)}</h3><p>${esc(s.studentNumber)} · ${esc(blockName(s.blockId))}</p><label class="checkbox-label"><input type="checkbox" required>I verified this student’s identity and arrival.</label>`);
   }
   if (a === 'qr') return startQr();
   if (a === 'nfc') return startNfc();
@@ -544,7 +544,7 @@ async function action(el) {
     }));
     return syncQueue();
   }
-  if (a === 'discard-item') return formModal('Remove saved record', 'This record will not be submitted again. Use this only after resolving the student’s attendance.', 'discard', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>Discard this record from this device.</label>`);
+  if (a === 'discard-item') return formModal('Remove saved record', 'Resolve the student’s attendance before removing this unsent record.', 'discard', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>Discard this record from this device.</label>`);
   if (a === 'report') {
     state.report = await api(`/events/${id}`);
     state.page = 'history';
@@ -555,8 +555,8 @@ async function action(el) {
     return render();
   }
   if (a === 'print') return window.print();
-  if (a === 'review') return formModal(el.dataset.choice === 'approve' ? 'Approve late check-in' : 'Remove an incorrect arrival', 'Your change and reason will be saved in the history.', 'review', `<input type="hidden" name="id" value="${id}"><input type="hidden" name="action" value="${el.dataset.choice}">${field('reason', 'Reason', 'text', '', 'required maxlength="300"')}`);
-  if (a === 'baseline') return formModal('Edit expected students', 'Choose whether this student was expected when the event started. Your reason is saved in the change history.', 'baseline', selectField('studentId', 'Student', state.data.students.map(s => `<option value="${s.id}">${esc(s.studentNumber + ' · ' + s.name)}</option>`).join('')) + selectField('expected', 'Was this student expected?', '<option value="true">Expected on site</option><option value="false">Not expected / off campus</option>') + selectField('roomId', 'Last recorded room (when expected)', roomOptions()) + field('reason', 'Correction reason', 'text', '', 'required maxlength="300"'));
+  if (a === 'review') return formModal(el.dataset.choice === 'approve' ? 'Approve late check-in' : 'Remove an incorrect arrival', 'A reason is required.', 'review', `<input type="hidden" name="id" value="${id}"><input type="hidden" name="action" value="${el.dataset.choice}">${field('reason', 'Reason', 'text', '', 'required maxlength="300"')}`);
+  if (a === 'baseline') return formModal('Edit expected students', 'Correct the expected list. A reason is required.', 'baseline', selectField('studentId', 'Student', state.data.students.map(s => `<option value="${s.id}">${esc(s.studentNumber + ' · ' + s.name)}</option>`).join('')) + selectField('expected', 'Was this student expected?', '<option value="true">Expected on site</option><option value="false">Not expected / off campus</option>') + selectField('roomId', 'Last recorded room (when expected)', roomOptions()) + field('reason', 'Correction reason', 'text', '', 'required maxlength="300"'));
   if (a === 'logout') {
     await updateQueue(rows => rows);
     if (state.queue.length || state.busy || syncQueue.running) return toast('Upload or remove the saved records before signing out.');
@@ -622,7 +622,7 @@ async function submit(form) {
       await localSet('pack', null);
     }
     await refresh();
-    connectSocket().catch(() => toast('Live updates are reconnecting. Records still refresh automatically.'));
+    connectSocket().catch(() => toast('Reconnecting live updates…'));
     if (state.queue.length) syncQueue().catch(e => toast(e.message));
     return;
   }
@@ -682,7 +682,7 @@ async function submit(form) {
   await refresh(false);
   if (state.report) state.report = await api(`/events/${state.report.event.id}`);
   render();
-  toast('Saved successfully.');
+  toast('Saved.');
 }
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]');
@@ -835,7 +835,7 @@ async function boot() {
         await localSet('pack', null);
       }
       await refresh();
-      connectSocket().catch(() => toast('Live updates are reconnecting. Records still refresh automatically.'));
+      connectSocket().catch(() => toast('Reconnecting live updates…'));
       if (state.queue.length) syncQueue().catch(e => toast(e.message));
     } catch (e) {
       if (e.network && saved && (!verifiedUser || (saved.user.id === verifiedUser.id && saved.user.role === verifiedUser.role))) {
@@ -851,7 +851,7 @@ async function boot() {
     }
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => toast('Offline app installation failed. Check the secure connection.'));
   } catch (e) {
-    $('#app').innerHTML = `<div class="boot"><h1>SparTap needs device storage</h1><p>${esc(e.message)}</p><p>Allow site storage and reload. Private browsing restrictions may prevent offline recording.</p></div>`;
+    $('#app').innerHTML = `<div class="boot"><h1>SparTap needs device storage</h1><p>${esc(e.message)}</p><p>Allow site storage and reload. Offline recording requires storage.</p></div>`;
   }
 }
 setInterval(async () => {

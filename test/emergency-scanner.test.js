@@ -58,13 +58,13 @@ test('NFC records normalized IDs, suppresses duplicates and stops on event end',
 });
 test('unsupported NFC gives a QR fallback',async()=>{
  const f=await setup();await f.node('start-nfc').onclick();
- assert.match(f.node('result').textContent,/NFC is unavailable/);
+ assert.match(f.node('result').textContent,/NFC unavailable/);
  assert.equal(f.node('start').hidden,false);
 });
 
 test('uncertain arrival retries the same submission and blocks additional scans',async()=>{
  const f=await setup();await f.node('start').onclick();f.state.failCheckin=true;
- await f.scan('student-qr');assert.match(f.node('pending').textContent,/not yet confirmed/);
+ await f.scan('student-qr');assert.match(f.node('pending').textContent,/unconfirmed/);
  await f.scan('another-qr');assert.equal(f.calls.filter(c=>c.path.endsWith('/checkin')).length,1);
  f.state.failCheckin=false;await f.node('retry').onclick();
  const requests=f.calls.filter(c=>c.path.endsWith('/checkin'));
@@ -72,9 +72,9 @@ test('uncertain arrival retries the same submission and blocks additional scans'
  assert.equal(f.node('pending').textContent,'');assert.match(f.node('result').textContent,/Section A/);
 });
 test('section filter uses expected people counts and keeps additional arrivals separate',async()=>{
- const f=await setup();assert.match(f.node('counts').textContent,/2 accounted for · 3 not yet/);
+ const f=await setup();assert.match(f.node('counts').textContent,/2 accounted for · 3 unaccounted for/);
  f.node('section-filter').value='b1';f.node('section-filter').onchange();
- assert.match(f.node('counts').textContent,/1 accounted for · 2 not yet/);
+ assert.match(f.node('counts').textContent,/1 accounted for · 2 unaccounted for/);
 });
 test('pending arrival cannot be applied to a new event',async()=>{
  const f=await setup();await f.node('start').onclick();f.state.failCheckin=true;await f.scan('student-qr');

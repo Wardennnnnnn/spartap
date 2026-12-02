@@ -7,8 +7,8 @@ $('password-fields').hidden = purpose !== 'reset';
 $('password').required = $('confirm-password').required = purpose === 'reset';
 if (purpose === 'reset') {
   document.title = 'Reset password · SparTap';
-  $('login-title').textContent = 'Reset your password';
-  $('intro').textContent = 'Enter your linked school email to receive a password reset code.';
+  $('login-title').textContent = 'Reset password';
+  $('intro').textContent = 'Enter your linked school email.';
   $('send').textContent = 'Send reset code';
   $('verify').textContent = 'Reset password';
   $('reset-link').hidden = true;
@@ -44,19 +44,19 @@ api('options').then(options => {
   $('google-option').hidden = !googleEnabled || purpose === 'reset';
   otpEnabled = options.otp;
   $('email').placeholder = 'name@' + options.domain;
-  status(otpEnabled ? 'Use the email assigned to your staff or representative account.' : 'Email codes are temporarily unavailable. Please use password sign-in.');
+  status(otpEnabled ? '' : 'Email codes unavailable. Use password sign-in.');
   updateButtons();
 }).catch(error => status(error.message, true));
 async function sendCode() {
   if (busy || !otpEnabled) return;
-  busy = true; updateButtons(); status('Sending your code…');
+  busy = true; updateButtons(); status('Sending code…');
   try {
     email = $('email').value.trim().toLowerCase();
     const data = await api('otp/request', {email, purpose});
     challenge = data.challenge; resendAt = Date.now() + 60000;
     $('email-form').hidden = true; $('code-form').hidden = false; $('google-option').hidden = true;
-    $('login-title').textContent = purpose === 'reset' ? 'Reset your password' : 'Check your email';
-    $('intro').textContent = 'Enter the 6-digit code from your school inbox. Check Spam if you don’t see it.';
+    $('login-title').textContent = purpose === 'reset' ? 'Reset password' : 'Check your email';
+    $('intro').textContent = 'Enter the 6-digit email code. Check spam if needed.';
     $('recipient').textContent = email;
     $('code').value = ''; $('code').focus();
     status(data.message + ' The code expires in 10 minutes.');
@@ -68,8 +68,8 @@ $('resend').onclick = sendCode;
 $('change-email').onclick = () => {
   challenge = null; $('code-form').hidden = true; $('email-form').hidden = false;
   $('password').value = $('confirm-password').value = '';
-  $('login-title').textContent = purpose === 'reset' ? 'Reset your password' : 'Sign in with school email';
-  $('intro').textContent = purpose === 'reset' ? 'Enter your linked school email to receive a password reset code.' : 'We’ll send a code to the school email linked to your SparTap account.';
+  $('login-title').textContent = purpose === 'reset' ? 'Reset password' : 'School email sign-in';
+  $('intro').textContent = purpose === 'reset' ? 'Enter your linked school email.' : 'Use your linked school email.';
   $('google-option').hidden = !googleEnabled || purpose === 'reset';
   $('email').focus(); status('Enter your linked school email.');
 };
@@ -81,7 +81,7 @@ $('code-form').onsubmit = async event => {
     const result = await api('otp/verify', {email, challenge, purpose, code: $('code').value, ...(purpose === 'reset' ? {password: $('password').value} : {})});
     if (purpose === 'reset') {
       $('login-title').textContent = 'Password updated';
-      $('intro').textContent = 'You can now sign in with your new password.';
+      $('intro').textContent = 'Sign in with your new password.';
       status(result.message); $('code-form').hidden = true;
       $('password').value = $('confirm-password').value = ''; challenge = null;
     } else location.assign('/');

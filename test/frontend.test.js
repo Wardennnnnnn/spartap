@@ -185,7 +185,7 @@ test('NFC enrollment reads a UID into the student form without saving or recordi
   e.run('enrollmentTestReader.onreading({serialNumber:"04:AA:BB:CC"})');
   assert.equal(input.value, '04AABBCC');
   assert.equal(e.context.enrollmentTestSignal.aborted, true);
-  assert.match(e.node('#enroll-nfc-status').textContent, /Review the student details/);
+  assert.match(e.node('#enroll-nfc-status').textContent, /Review and save/);
   assert.equal(e.requests.filter(r => r.options?.method === 'POST').length, 0);
 });
 test('all client pages render, escape student HTML, and preserve CAFAD scope', async () => {
@@ -206,7 +206,7 @@ test('overview keeps event type, data age, counts and role-specific actions clea
   e.run('state.page="dashboard";state.online=false;render()');
   let html = e.node('#app').innerHTML;
   assert.match(html, /DRILL ACTIVE/);
-  assert.match(html, /Last server update:/);
+  assert.match(html, /Updated:/);
   assert.match(html, /Offline data/);
   assert.match(html, /Still missing/);
   assert.match(html, /Arrived safely/);
@@ -225,14 +225,14 @@ test('dashboard makes empty event panels compact and labels event participants a
   const e = await ready();
   e.run('state.page="dashboard";render()');
   let html = e.node('#app').innerHTML;
-  assert.match(html, /Students in this event/);
+  assert.match(html, /Event participants/);
   assert.match(html, /class="card-body empty-recent-arrivals"/);
   assert.match(html, /placeholder="Search name or student number"/);
 
   e.run('state.data.active.people=[];state.data.active.checkins=[];render()');
   html = e.node('#app').innerHTML;
   assert.match(html, /0 students/);
-  assert.match(html, /No students in this event yet/);
+  assert.match(html, /No event participants/);
   assert.doesNotMatch(html, /id="people-search"/);
 });
 
@@ -260,7 +260,7 @@ test('overview without an event avoids showing empty evacuation totals', async (
   e.run('state.page="dashboard";state.data.active=null;render()');
   const html = e.node('#app').innerHTML;
   assert.match(html, /No active evacuation/);
-  assert.match(html, /Counts will appear when an event starts/);
+  assert.doesNotMatch(html, /Counts will appear when an event starts/);
   assert.match(html, /data-action="start-event"/);
   assert.match(html, /Start drill/);
   assert.match(html, /data-action="start-emergency"/);
@@ -277,18 +277,18 @@ test('actual emergency shortcut opens a disaster form preselected for a real eva
   assert.match(html, /name="type" value="emergency"/);
   assert.match(html, /Disaster or incident/);
   assert.match(html, /e\.g\. Earthquake, flood, or fire/);
-  assert.match(html, /active student records are available/);
-  assert.match(html, /Only students marked present in open sessions enter the expected list/);
+  assert.match(html, /active students/);
+  assert.match(html, /Expected students are based on open-class attendance/);
   assert.doesNotMatch(html, /Earthquake drill/);
   e.run('state.data.students=[]');
   await e.run('action({dataset:{action:"start-emergency"}})');
-  assert.match(e.node('#modal').innerHTML, /No active student records are loaded/);
+  assert.match(e.node('#modal').innerHTML, /No active students/);
 });
 test('overview separates additional arrivals and never implies zero expected means all safe', async () => {
   const e = await ready();
   e.run('state.page="dashboard";state.data.active.total=0;state.data.active.safe=0;state.data.active.unaccounted=0;state.data.active.additional=3;render()');
   let html = e.node('#app').innerHTML;
-  assert.match(html, /No students are on the expected list/);
+  assert.match(html, /No expected students/);
   assert.match(html, /Other arrivals/);
   assert.doesNotMatch(html, /Expected students who arrived/);
   assert.doesNotMatch(html, /data-action="show-missing"/);
@@ -333,7 +333,7 @@ test('attendance automatically selects a single assigned block and restricts mul
   assert.match(e.node('#modal').innerHTML, /<select name="blockId"/);
   e.run('state.user.role="rep";state.user.blockIds=[]');
   await e.run('action({dataset:{action:"open-class"}})');
-  assert.match(e.node('#toast').textContent, /No blocks are assigned/);
+  assert.match(e.node('#toast').textContent, /No assigned blocks/);
 });
 test('offline record persists, then sync removes it and counts once', async () => {
   const e = await ready();
@@ -393,7 +393,7 @@ test('scanner stops showing an old event when the server switches events', async
   e.setNetwork(true);
   await e.run('refresh(false)');
   assert(e.node('#app').innerHTML.includes('Replacement event'));
-  assert(e.node('#toast').textContent.includes('event changed'));
+  assert(e.node('#toast').textContent.includes('Event changed'));
 });
 
 test('signed-in QR scanner starts once, cancels a pending camera on navigation and rejects late decodes', async () => {
@@ -448,7 +448,7 @@ test('scanner displays NFC on desktop and mobile, with a start button and unsupp
   await e.run('action({dataset:{action:"method",method:"nfc"}})');
   assert(e.node('#app').innerHTML.includes('Start NFC scan'));
   await e.run('action({dataset:{action:"nfc"}})');
-  assert(e.node('#scan-result').innerHTML.includes('NFC scanning is not available'));
+  assert(e.node('#scan-result').innerHTML.includes('NFC unavailable'));
 });
 
 test('offline NFC identifies the student, persists the scan, and uploads once', async () => {
@@ -740,7 +740,7 @@ test('a lost upload response retains the same submission and retries without dou
     if (url.endsWith('/sync')) throw new Error('Response lost after server commit');
     return response;
   };
-  await assert.rejects(e.run('syncQueue()'), /Cannot reach/);
+  await assert.rejects(e.run('syncQueue()'), /Connection failed/);
   assert.equal(e.db.checkins.length, 1);
   assert.equal(e.idb.rows.get('queue')[0].submissionId, originalId);
   e.context.fetch = fetch;

@@ -12,7 +12,7 @@ function savePending() {
     if (pendingArrival) window.sessionStorage?.setItem('scanner-pending', JSON.stringify(pendingArrival));
     else window.sessionStorage?.removeItem('scanner-pending');
   } catch {}
-  $('pending').textContent = pendingArrival ? 'Pending arrival — not yet confirmed. Keep this page open and retry when connected.' : '';
+  $('pending').textContent = pendingArrival ? 'Arrival unconfirmed. Keep this page open and retry when connected.' : '';
   $('retry').hidden = !pendingArrival;
   $('clear-pending').hidden = !pendingArrival;
   $('retry').disabled = busy || !confirmed;
@@ -40,7 +40,7 @@ function feedback(duplicate) {
 function renderCounts() {
   if (!totals || totals.eventId !== access?.event?.id) { $('counts').textContent = 'Counts unavailable'; return; }
   const row = totals.sections.find(r => r.id === $('section-filter').value) || totals;
-  $('counts').textContent = `${row.safe} accounted for · ${row.total - row.safe} not yet accounted for · ${row.additional} additional arrivals`;
+  $('counts').textContent = `${row.safe} accounted for · ${row.total - row.safe} unaccounted for · ${row.additional} other arrivals`;
 }
 function refreshCounts() {
   countsRequested = true;
@@ -58,7 +58,7 @@ function refreshCounts() {
         const option = (value, label) => { const el = document.createElement('option'); el.value = value; el.textContent = label; return el; };
         select.replaceChildren(option('', 'All sections'), ...totals.sections.map(r => option(r.id, r.label)));
         select.value = totals.sections.some(r => r.id === previous) ? previous : '';
-        renderCounts(); $('counts-time').textContent = `Updated ${new Date().toLocaleTimeString()} · refreshes every 10 seconds`;
+        renderCounts(); $('counts-time').textContent = `Updated ${new Date().toLocaleTimeString()} · updates every 10 seconds`;
       } catch { $('counts-time').textContent = 'Counts may be outdated. Reconnecting…'; }
     } while (countsRequested);
   })().finally(() => { countsTask = null; });
@@ -97,10 +97,10 @@ function controls() {
   $('setup-note').textContent = access
     ? session?.user && access.userId !== session.user.id
       ? `This browser is registered to ${access.name}. Registering it to ${session.user.name} will replace this browser’s scanner access.`
-      : session?.user ? 'Registered to your account. Revoke this scanner if you no longer want this browser to record arrivals.' : 'This browser is registered. Sign in to manage its registration.'
+      : session?.user ? 'Registered to your account.' : 'Registered. Sign in to manage access.'
     : session?.user
-      ? `Signed in as ${session.user.name}. Register this browser once before using it as an emergency scanner.`
-      : 'Sign in once to register this browser. Registered browsers can scan without signing in during an active evacuation.';
+      ? `Signed in as ${session.user.name}. Register this browser to scan arrivals.`
+      : 'Sign in once to register this browser.';
 }
 async function releaseCamera(current) {
   try { if (current.started) await current.reader.stop(); } catch {}
@@ -131,7 +131,7 @@ async function refresh() {
     access = next; confirmed = true;
     if (changed) { await stop(); totals = null; renderCounts(); last = ''; lastAt = 0; $('result').textContent = ''; }
     $('status').textContent = `Registered to ${access.name}`;
-    $('event').textContent = access.event ? `${access.event.name} · ${access.event.area}` : 'No active evacuation. Scanning becomes available when an event starts.';
+    $('event').textContent = access.event ? `${access.event.name} · ${access.event.area}` : 'No active evacuation.';
     if (!access.event && camera) await stop();
   } catch (error) {
     confirmed = false;
@@ -139,7 +139,7 @@ async function refresh() {
       access = null; await stop(); $('status').textContent = error.message; $('event').textContent = '';
     } else {
       await stop();
-      $('status').textContent = 'Cannot verify scanner status. Reconnect to continue; you do not need to register again.';
+      $('status').textContent = 'Scanner status unavailable. Reconnect to continue.';
     }
   }
   try { session = await api('/api/session'); } catch { /* A network failure does not revoke registration. */ }
@@ -161,7 +161,7 @@ async function manage(action) {
 async function retryPending() {
   if (!pendingArrival || busy || !confirmed) return;
   if (pendingArrival.owner !== access?.userId || pendingArrival.body.eventId !== access?.event?.id) {
-    $('result').textContent = 'Pending arrival belongs to another registration or ended event. Ask an administrator to verify attendance.';
+    $('result').textContent = 'Pending arrival is from another registration or ended event. Administrator review required.';
     return;
   }
   busy = true; savePending();
@@ -195,11 +195,11 @@ async function submit(method, credential, eventId, captureGeneration) {
   if (busy) {
     if (pendingArrival?.body.method !== method || pendingArrival.body.credential !== credential) {
       rescanNeeded = true;
-      $('result').textContent = 'Saving the previous arrival. Scan this student again after confirmation.';
+      $('result').textContent = 'Saving arrival. Scan this student again after confirmation.';
     }
     return;
   }
-  if (pendingArrival) { $('result').textContent = 'Retry the pending arrival before scanning another student.'; return; }
+  if (pendingArrival) { $('result').textContent = 'Retry the pending arrival first.'; return; }
   pendingArrival = {owner: access.userId, body: {eventId, method, credential, submissionId: crypto.randomUUID()}};
   savePending();
   await retryPending();
@@ -208,7 +208,7 @@ $('start-nfc').onclick = async () => {
   prepareAudio();
   if (camera && !camera.cancelled || nfcController || checking || managing || !confirmed || !access?.event) return;
   if (!('NDEFReader' in window)) {
-    $('result').textContent = 'NFC is unavailable in this browser. Use Android Chrome with NFC enabled, or scan a QR code.';
+    $('result').textContent = 'NFC unavailable. Use Android Chrome or scan a QR code.';
     return;
   }
   const controller = new AbortController();
@@ -221,16 +221,16 @@ $('start-nfc').onclick = async () => {
       if (controller.signal.aborted || generation !== captureGeneration) return;
       const uid = String(event.serialNumber || '').replace(/[:\s-]/g, '').toUpperCase();
       if (!/^[0-9A-F]{4,40}$/.test(uid) || uid.length % 2) {
-        $('result').textContent = 'Could not read the card ID. Try again or scan its QR code.';
+        $('result').textContent = 'Card unreadable. Retry or scan the QR code.';
         return;
       }
       return submit('nfc', uid, eventId, captureGeneration);
     };
     nfc.onreadingerror = () => {
-      if (!controller.signal.aborted) $('result').textContent = 'Could not read the card. Hold it near the phone and try again.';
+      if (!controller.signal.aborted) $('result').textContent = 'Card unreadable. Hold it near the phone and retry.';
     };
     await nfc.scan({signal: controller.signal});
-    if (!controller.signal.aborted) $('result').textContent = 'NFC reader is on. Tap a student card.';
+    if (!controller.signal.aborted) $('result').textContent = 'NFC ready. Tap a student card.';
   } catch (error) {
     if (controller.signal.aborted) return;
     controller.abort();
