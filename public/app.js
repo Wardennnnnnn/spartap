@@ -82,7 +82,8 @@ const ICONS = {
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   building: '<path d="M5 21V3h14v18M2 21h20M9 7h1m4 0h1m-6 4h1m4 0h1m-5 10v-6h4v6"/>',
-  chevron: '<path d="m9 5 7 7-7 7"/>'
+  chevron: '<path d="m9 5 7 7-7 7"/>',
+  alert: '<path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v4m0 4h.01"/>'
 };
 const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.scan}</svg>`;
 const APP_NAV = [
@@ -202,7 +203,7 @@ function toast(message) {
 }
 const badge = (label, color = '') => `<span class="badge ${color}">${esc(label)}</span>`;
 const ACTION_ICONS = {
-  refresh: 'refresh', 'start-event': 'plus', 'close-event': 'stop', 'open-class': 'plus', 'end-class': 'stop',
+  refresh: 'refresh', 'start-event': 'plus', 'start-emergency': 'alert', 'close-event': 'stop', 'open-class': 'plus', 'end-class': 'stop',
   'add-block': 'plus', 'add-student': 'plus', 'add-rep': 'plus', 'edit-student': 'edit', 'edit-rep': 'edit',
   'move-class': 'building', import: 'download', report: 'history', print: 'print', baseline: 'edit',
   prepare: 'download', sync: 'offline', reference: 'eye', 'rotate-qr': 'refresh', 'show-qr': 'qr',
@@ -466,7 +467,15 @@ async function action(el) {
     return render();
   }
   if (a === 'refresh') return refresh();
-  if (a === 'start-event') return formModal('Start an evacuation', 'Students marked present in today’s open classes will be expected. Classes without attendance remain unknown.', 'event', `${field('name', 'Event name', 'text', 'Earthquake drill', 'required')}${selectField('type', 'Event type', '<option value="drill">Earthquake drill</option><option value="emergency">Actual evacuation</option>')}${field('area', 'Evacuation area', 'text', '', 'placeholder="Designated campus assembly point" required')}<div class="notice">${state.data.classes.filter(c => c.status === 'open').length} open sessions today. Review class attendance and last-update times before starting.</div>`);
+  if (a === 'start-event' || a === 'start-emergency') {
+    const emergency = a === 'start-emergency';
+    const activeStudents = state.data.students.filter(student => student.active).length;
+    const openSessions = state.data.classes.filter(c => c.status === 'open').length;
+    return formModal(emergency ? 'Start actual emergency' : 'Start evacuation drill', emergency
+      ? 'Use for a real disaster or immediate threat. Students marked present in open classes will be expected; classes without attendance remain unknown.'
+      : 'Students marked present in today’s open classes will be expected. Classes without attendance remain unknown.', 'event',
+    `<input type="hidden" name="type" value="${emergency ? 'emergency' : 'drill'}">${field('name', emergency ? 'Disaster or incident' : 'Drill name', 'text', emergency ? '' : 'Earthquake drill', `placeholder="${emergency ? 'e.g. Earthquake, flood, or fire' : 'Earthquake drill'}" required`)}${field('area', 'Evacuation area', 'text', '', 'placeholder="Designated campus assembly point" required')}<div class="notice">${activeStudents ? `${activeStudents} active student records are available.` : 'No active student records are loaded. Import the roster before relying on student counts.'} ${openSessions} open class sessions today. Only students marked present in open sessions enter the expected list; verify attendance and update times.</div>`);
+  }
   if (a === 'close-event') return formModal('End evacuation event', 'Late offline uploads will require admin review. Ending an event does not mean every room is physically cleared.', 'close-event', `<input type="hidden" name="id" value="${id}"><div class="notice">${state.data.active.unaccounted} expected students have not arrived yet.</div><label class="checkbox-label"><input type="checkbox" required>I have reviewed the remaining students and want to end this event.</label>`);
   if (a === 'open-class') {
     const blocks = state.data.blocks.filter(b => state.user.role === 'admin' || state.user.blockIds.includes(b.id));

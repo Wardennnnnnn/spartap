@@ -447,6 +447,15 @@ dialog > p { font-size: .8125rem; color: var(--muted); margin-bottom: 24px; }
   .login-panel { padding: 26px 24px 40px; }
   .login-box h2 { font-size: 1.375rem; }
 }
+.event-start-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 560px); }
+.event-start-actions .btn { width: 100%; min-height: 48px; }
+.btn.emergency { color: #fff; background: #a32839; border-color: #a32839; }
+.btn.emergency:hover { background: #862130; border-color: #862130; }
+:root[data-theme=dark] .btn.emergency { color: #fff; background: #a32839; border-color: #bb4a59; }
+:root[data-theme=dark] .btn.emergency:hover { background: #c23c50; }
+@media (max-width: 760px) {
+  .overview-board .event-start-actions { grid-template-columns: 1fr; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { transition: none !important; scroll-behavior: auto !important; }
 }

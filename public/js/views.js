@@ -85,7 +85,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
   }
   function eventStrip() {
     const active = state.data.active;
-    if (!active) return `<div class="event-strip"><div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>No active evacuation</strong><p>Counts will appear when an event starts.</p></div>${state.user.role === 'admin' ? btn('Start evacuation', 'start-event', 'primary', state.online ? '' : 'disabled') : ''}</div>`;
+    if (!active) return `<div class="event-strip"><div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>No active evacuation</strong><p>Counts will appear when an event starts.</p></div>${state.user.role === 'admin' ? `<div class="actions event-start-actions">${btn('Start drill', 'start-event', 'primary', state.online ? '' : 'disabled')}${btn('Start actual emergency', 'start-emergency', 'emergency', state.online ? '' : 'disabled')}</div>` : ''}</div>`;
     return `<div class="event-strip">
       <div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>${esc(active.event.name)}</strong><p>${esc(active.event.area)} · Started ${fmt(active.event.startedAt)}</p></div>
       <div class="actions">${badge(active.event.type === 'drill' ? 'DRILL ACTIVE' : 'EVACUATION ACTIVE', active.event.type === 'drill' ? 'blue' : 'red')}${btn('Scan IDs', 'navigate', 'primary', 'data-page="scanner"')}${state.user.role === 'admin' ? btn('End event', 'close-event', 'danger small', `data-id="${active.event.id}"`) : ''}</div>

@@ -219,9 +219,27 @@ test('overview without an event avoids showing empty evacuation totals', async (
   assert.match(html, /No active evacuation/);
   assert.match(html, /Counts will appear when an event starts/);
   assert.match(html, /data-action="start-event"/);
+  assert.match(html, /Start drill/);
+  assert.match(html, /data-action="start-emergency"/);
+  assert.match(html, /Start actual emergency/);
   assert.match(html, /Block progress/);
   assert.doesNotMatch(html, /aria-label="Evacuation totals"/);
   assert.doesNotMatch(html, /Recent arrivals/);
+});
+test('actual emergency shortcut opens a disaster form preselected for a real evacuation', async () => {
+  const e = await ready();
+  await e.run('action({dataset:{action:"start-emergency"}})');
+  const html = e.node('#modal').innerHTML;
+  assert.match(html, /Start actual emergency/);
+  assert.match(html, /name="type" value="emergency"/);
+  assert.match(html, /Disaster or incident/);
+  assert.match(html, /e\.g\. Earthquake, flood, or fire/);
+  assert.match(html, /active student records are available/);
+  assert.match(html, /Only students marked present in open sessions enter the expected list/);
+  assert.doesNotMatch(html, /Earthquake drill/);
+  e.run('state.data.students=[]');
+  await e.run('action({dataset:{action:"start-emergency"}})');
+  assert.match(e.node('#modal').innerHTML, /No active student records are loaded/);
 });
 test('overview separates additional arrivals and never implies zero expected means all safe', async () => {
   const e = await ready();
