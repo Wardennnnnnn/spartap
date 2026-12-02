@@ -39,6 +39,7 @@ test('real MySQL: TLS, directory migration, restart-persistent sessions, and dup
     pool = mysql.createPool(testConfig({...env, DB_NAME: database}));
     assert.deepEqual(await new MysqlSessionStore(pool).get(token), session);
     const restarted = new MysqlStore(pool);
+    assert.deepEqual(await restarted.scannerSummary(), {eventId: null, sections: []});
     const event = await restarted.transact(current => {
       const user = current.users.find(u => u.role === 'admin');
       const c = D.openClass(current, user, {blockId: current.students[0].blockId, roomId: 'F3-3'});
@@ -50,6 +51,20 @@ test('real MySQL: TLS, directory migration, restart-persistent sessions, and dup
       submissionId: randomUUID(), eventId: event.id, method: 'manual', studentId: student.id, confirmed: true, capturedAt: D.now()
     }))));
     assert.equal(D.eventSummary(await restarted.read(), event.id).safe, 1);
+    const counts = await restarted.scannerSummary();
+    assert.equal(counts.eventId, event.id);
+    assert.deepEqual([counts.total, counts.safe, counts.additional], [1, 1, 0]);
+    assert.equal(counts.sections[0].id, student.blockId);
+    const nextEvent = await restarted.transact(current => {
+      current.events.find(e => e.id === event.id).status = 'closed';
+      current.classes.forEach(c => { c.status = 'closed'; });
+      return D.startEvent(current, current.users.find(u => u.role === 'admin'), {name: 'Next drill', type: 'drill', area: 'Assembly'});
+    });
+    assert.deepEqual(await restarted.scannerSummary(), {eventId: nextEvent.id, total: 0, safe: 0, additional: 0, sections: []});
+    await restarted.transact(current => D.checkin(current, current.users[0], {
+      submissionId: randomUUID(), eventId: nextEvent.id, method: 'manual', studentId: student.id, confirmed: true
+    }));
+    assert.equal((await restarted.scannerSummary()).additional, 1);
   } finally {
     if (pool) await pool.end();
     if (created) await admin.query(`DROP DATABASE \`${database}\``);
@@ -94,12 +109,30 @@ test('real MySQL: 2,840 students, concurrent batches, scoped reads and rollback'
       }
       return conn;
     };
+    const authEnv = Object.fromEntries(['RESEND_API_KEY', 'EMAIL_FROM'].map(key => [key, process.env[key]]));
+    process.env.RESEND_API_KEY = 'integration-test-key';
+    process.env.EMAIL_FROM = 'SparTap <noreply@example.test>';
     app = createApplication(store);
+    for (const [key, value] of Object.entries(authEnv)) value === undefined ? delete process.env[key] : process.env[key] = value;
     const login = await request(app.app, {path:'/api/login', method:'POST', body:{username:operator.username, password:'SafeTapDemo123!'}});
     assert.equal(login.status, 200);
     const cookieHeader = login.headers['set-cookie'];
     const cookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader).split(';')[0];
     const headers = {cookie, 'x-csrf-token': JSON.parse(login.body).csrf};
+    const adminLogin = await request(app.app, {path:'/api/login', method:'POST', body:{username:'admin', password:'SafeTapDemo123!'}});
+    const adminCookieHeader = adminLogin.headers['set-cookie'];
+    const adminHeaders = {cookie:(Array.isArray(adminCookieHeader) ? adminCookieHeader[0] : adminCookieHeader).split(';')[0], 'x-csrf-token':JSON.parse(adminLogin.body).csrf};
+    const provision = async email => request(app.app, {path:'/api/auth/representatives', method:'POST', headers:adminHeaders, body:{name:'Integration Representative', email, blockIds:[db.blocks[0].id]}});
+    const provisionedEmail = 'integration-rep@g.batstate-u.edu.ph';
+    assert.equal((await provision(provisionedEmail)).status, 200);
+    assert.equal((await store.findUser('username', provisionedEmail)).role, 'rep');
+    const authRows = await pool.execute('SELECT data FROM school_auth_state WHERE id=1');
+    assert.equal((typeof authRows[0][0].data === 'string' ? JSON.parse(authRows[0][0].data) : authRows[0][0].data).links[provisionedEmail].userId, (await store.findUser('username', provisionedEmail)).id);
+    await pool.query("CREATE TRIGGER integration_reject_auth_state BEFORE UPDATE ON school_auth_state FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced rollback'");
+    try {
+      assert.equal((await provision('rollback-rep@g.batstate-u.edu.ph')).status, 500);
+      assert.equal(await store.findUser('username', 'rollback-rep@g.batstate-u.edu.ph'), undefined);
+    } finally { await pool.query('DROP TRIGGER IF EXISTS integration_reject_auth_state'); }
     sql.length = 0;
     assert.equal((await request(app.app, {path:'/api/me', headers})).status, 200);
     assert(!sql.some(query => /FROM `(?:students|events|audit|submissions)`/.test(query)), 'session checks do not load application tables');
@@ -139,7 +172,7 @@ test('real MySQL: 2,840 students, concurrent batches, scoped reads and rollback'
     }));
     assert.equal(checksum(await store.read()), checksum(before), 'SQL failure rolls back earlier batched writes');
     await assert.rejects(store.transact(current => {
-      D.reviewCheckin(current, current.users[0], current.checkins[0].id, {action:'void', reason:'Rollback test'});
+      D.reviewCheckin(current, current.users.find(user => user.role === 'admin'), current.checkins[0].id, {action:'void', reason:'Rollback test'});
       throw new Error('Forced rollback');
     }), /Forced rollback/);
     assert.equal(checksum(await store.read()), checksum(before));

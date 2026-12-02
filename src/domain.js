@@ -159,7 +159,7 @@ function saveBlock(db, user, input) {
 function saveRep(db, user, input) {
   admin(user);
   const name = text(input.name, 'Name'),
-    username = text(input.username, 'Username', 50);
+    username = text(input.username, 'Username', 191);
   need(Array.isArray(input.blockIds) && input.blockIds.length > 0, 'Assign at least one block.');
   input.blockIds.forEach(id => byId(db.blocks, id, 'Block'));
   need(!db.users.some(u => u.username === username && u.id !== input.id), 'Username already exists.');

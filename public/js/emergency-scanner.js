@@ -1,10 +1,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
 if ($('theme')) $('theme').onclick = () => window.SafeTapTheme?.toggle();
-let access = null, session = null, reader = null, cameraTask = null;
+let access = null, session = null, camera = null;
 let checking = false, managing = false, busy = false, last = '', lastAt = 0;
 let generation = 0, confirmed = false, nfcController = null;
 let pendingArrival = null, totals = null, audioContext = null;
+let countsTask = null, countsRequested = false, rescanNeeded = false;
 try { pendingArrival = JSON.parse(window.sessionStorage?.getItem('scanner-pending') || 'null'); } catch {}
 function savePending() {
   try {
@@ -41,17 +42,27 @@ function renderCounts() {
   const row = totals.sections.find(r => r.id === $('section-filter').value) || totals;
   $('counts').textContent = `${row.safe} accounted for · ${row.total - row.safe} not yet accounted for · ${row.additional} additional arrivals`;
 }
-async function refreshCounts() {
-  try {
-    totals = await api('/api/scanner/summary');
-    const select = $('section-filter'), previous = select.value;
-    if (select.replaceChildren) {
-      const option = (value, label) => { const el = document.createElement('option'); el.value = value; el.textContent = label; return el; };
-      select.replaceChildren(option('', 'All sections'), ...totals.sections.map(r => option(r.id, r.label)));
-      select.value = totals.sections.some(r => r.id === previous) ? previous : '';
-    }
-    renderCounts(); $('counts-time').textContent = `Updated ${new Date().toLocaleTimeString()} · refreshes every 10 seconds`;
-  } catch { $('counts-time').textContent = 'Counts may be outdated. Reconnecting…'; }
+function refreshCounts() {
+  countsRequested = true;
+  if (countsTask) return countsTask;
+  countsTask = (async () => {
+    do {
+      countsRequested = false;
+      const eventId = access?.event?.id, owner = access?.userId;
+      if (!confirmed || !eventId) return;
+      try {
+        const result = await api('/api/scanner/summary');
+        if (!confirmed || owner !== access?.userId || eventId !== access?.event?.id || result.eventId !== eventId) continue;
+        totals = result;
+        const select = $('section-filter'), previous = select.value;
+        const option = (value, label) => { const el = document.createElement('option'); el.value = value; el.textContent = label; return el; };
+        select.replaceChildren(option('', 'All sections'), ...totals.sections.map(r => option(r.id, r.label)));
+        select.value = totals.sections.some(r => r.id === previous) ? previous : '';
+        renderCounts(); $('counts-time').textContent = `Updated ${new Date().toLocaleTimeString()} · refreshes every 10 seconds`;
+      } catch { $('counts-time').textContent = 'Counts may be outdated. Reconnecting…'; }
+    } while (countsRequested);
+  })().finally(() => { countsTask = null; });
+  return countsTask;
 }
 $('section-filter').onchange = renderCounts;
 $('scan-method').onchange = async () => { await stop(); controls(); };
@@ -65,18 +76,19 @@ async function api(path, body, csrf) {
   return data;
 }
 function controls() {
-  const running = Boolean(reader || cameraTask || nfcController);
+  const running = Boolean(camera && !camera.cancelled || nfcController);
   $('start').hidden = !access?.event || !confirmed || running || $('scan-method').value === 'nfc';
-  $('start').disabled = checking || managing;
+  $('start').disabled = checking || managing || Boolean(camera);
   $('start-nfc').hidden = !access?.event || !confirmed || running || $('scan-method').value !== 'nfc';
   $('start-nfc').disabled = checking || managing;
   $('stop').hidden = !running;
-  $('stop').disabled = Boolean(cameraTask);
-  $('reader-status').textContent = !confirmed ? 'Disconnected — scanning paused' : !access?.event ? 'Waiting for evacuation' : nfcController ? 'NFC reader on' : cameraTask ? 'Starting camera…' : reader ? 'Camera on' : 'Ready to start';
+  $('stop').disabled = !running;
+  $('reader-status').textContent = !confirmed ? 'Disconnected — scanning paused' : !access?.event ? 'Waiting for evacuation' : nfcController ? 'NFC reader on' : camera && !camera.cancelled ? (camera.started ? 'Camera on' : 'Starting camera…') : 'Ready to start';
   if (!confirmed) $('counts-time').textContent = 'Counts may be outdated. Reconnecting…';
   if (!access?.event) { totals = null; renderCounts(); }
   savePending();
-  $('setup').hidden = Boolean(access) && !session?.user;
+  // Registered guests still need sign-in access for app work during a drill.
+  $('setup').hidden = false;
   $('sign-in').hidden = Boolean(session?.user);
   $('register').hidden = !session?.user || access?.userId === session.user.id;
   $('register').disabled = managing || checking;
@@ -90,16 +102,22 @@ function controls() {
       ? `Signed in as ${session.user.name}. Register this browser once before using it as an emergency scanner.`
       : 'Sign in once to register this browser. Registered browsers can scan without signing in during an active evacuation.';
 }
+async function releaseCamera(current) {
+  try { if (current.started) await current.reader.stop(); } catch {}
+  try { current.reader?.clear(); } catch {}
+  if (camera === current) camera = null;
+  controls();
+}
 async function stop() {
   generation++;
   nfcController?.abort();
   nfcController = null;
-  const pending = cameraTask;
-  if (pending) await pending.catch(() => {});
-  const current = reader; reader = null;
+  const current = camera;
   if (current) {
-    try { await current.stop(); } catch {}
-    try { current.clear(); } catch {}
+    current.cancelled = true;
+    // Camera permission can remain pending indefinitely. The start handler
+    // releases that stream when permission resolves.
+    if (current.started) await (current.closing ||= releaseCamera(current));
   }
   controls();
 }
@@ -109,12 +127,12 @@ async function refresh() {
   try {
     // Scanner access remains independent of the normal account login session.
     const next = await api('/api/scanner');
-    const changed = access?.event?.id !== next.event?.id;
+    const changed = access?.event?.id !== next.event?.id || access?.userId !== next.userId;
     access = next; confirmed = true;
-    if (changed) { await stop(); last = ''; lastAt = 0; $('result').textContent = ''; }
+    if (changed) { await stop(); totals = null; renderCounts(); last = ''; lastAt = 0; $('result').textContent = ''; }
     $('status').textContent = `Registered to ${access.name}`;
     $('event').textContent = access.event ? `${access.event.name} · ${access.event.area}` : 'No active evacuation. Scanning becomes available when an event starts.';
-    if (!access.event && reader) await stop();
+    if (!access.event && camera) await stop();
   } catch (error) {
     confirmed = false;
     if (error.status === 401 || error.status === 403) {
@@ -126,7 +144,7 @@ async function refresh() {
   }
   try { session = await api('/api/session'); } catch { /* A network failure does not revoke registration. */ }
   checking = false; controls();
-  if (confirmed) await refreshCounts();
+  if (confirmed && access?.event) refreshCounts();
 }
 async function manage(action) {
   if (managing) return;
@@ -156,21 +174,31 @@ async function retryPending() {
     const duplicate = result.status === 'duplicate';
     $('result').textContent = `${result.name}${result.section ? ' · ' + result.section : ''}: ${duplicate ? 'Already recorded' : result.status === 'confirmed' ? 'Arrival recorded' : 'Needs administrator review'}`;
     if (result.status === 'confirmed' || duplicate) feedback(duplicate);
-    await refreshCounts();
+    refreshCounts();
   } catch (error) {
     if (error.status && error.status < 500 && ![401,403,408,429].includes(error.status)) {
       pendingArrival = null;
       $('result').textContent = `Not recorded: ${error.message}`;
     } else $('result').textContent = `Pending — not confirmed: ${error.message}. Retry when connected.`;
-  } finally { busy = false; savePending(); }
+  } finally {
+    busy = false; savePending();
+    if (rescanNeeded) { $('result').textContent += ' Scan the next student again.'; rescanNeeded = false; }
+  }
 }
 $('clear-pending').onclick = () => {
   if (busy || !window.confirm('Clear this pending scan? Verify the student’s attendance with an administrator first.')) return;
   pendingArrival = null; savePending();
 };
 $('retry').onclick = () => { prepareAudio(); return retryPending(); };
-async function submit(method, credential, eventId, csrf, captureGeneration) {
-  if (busy || !confirmed || generation !== captureGeneration || access?.event?.id !== eventId || `${method}:${credential}` === last && Date.now() - lastAt < 4000) return;
+async function submit(method, credential, eventId, captureGeneration) {
+  if (!confirmed || generation !== captureGeneration || access?.event?.id !== eventId || `${method}:${credential}` === last && Date.now() - lastAt < 4000) return;
+  if (busy) {
+    if (pendingArrival?.body.method !== method || pendingArrival.body.credential !== credential) {
+      rescanNeeded = true;
+      $('result').textContent = 'Saving the previous arrival. Scan this student again after confirmation.';
+    }
+    return;
+  }
   if (pendingArrival) { $('result').textContent = 'Retry the pending arrival before scanning another student.'; return; }
   pendingArrival = {owner: access.userId, body: {eventId, method, credential, submissionId: crypto.randomUUID()}};
   savePending();
@@ -178,14 +206,14 @@ async function submit(method, credential, eventId, csrf, captureGeneration) {
 }
 $('start-nfc').onclick = async () => {
   prepareAudio();
-  if (reader || cameraTask || nfcController || checking || managing || !confirmed || !access?.event) return;
+  if (camera && !camera.cancelled || nfcController || checking || managing || !confirmed || !access?.event) return;
   if (!('NDEFReader' in window)) {
     $('result').textContent = 'NFC is unavailable in this browser. Use Android Chrome with NFC enabled, or scan a QR code.';
     return;
   }
   const controller = new AbortController();
   nfcController = controller;
-  const eventId = access.event.id, csrf = access.csrf, captureGeneration = ++generation;
+  const eventId = access.event.id, captureGeneration = ++generation;
   controls();
   try {
     const nfc = new NDEFReader();
@@ -196,7 +224,7 @@ $('start-nfc').onclick = async () => {
         $('result').textContent = 'Could not read the card ID. Try again or scan its QR code.';
         return;
       }
-      return submit('nfc', uid, eventId, csrf, captureGeneration);
+      return submit('nfc', uid, eventId, captureGeneration);
     };
     nfc.onreadingerror = () => {
       if (!controller.signal.aborted) $('result').textContent = 'Could not read the card. Hold it near the phone and try again.';
@@ -215,21 +243,26 @@ $('revoke').onclick = () => manage('revoke');
 $('stop').onclick = async () => { await stop(); controls(); };
 $('start').onclick = async () => {
   prepareAudio();
-  if (reader || cameraTask || nfcController || checking || managing) return;
+  if (camera || nfcController || checking || managing) return;
+  const beforeRefresh = generation;
   await refresh();
-  if (!access?.event || !confirmed || reader || cameraTask || nfcController) return;
-  const eventId = access.event.id, csrf = access.csrf, captureGeneration = ++generation;
-  const current = new Html5Qrcode('camera');
-  reader = current;
-  const task = current.start({facingMode: 'environment'}, {fps: 8, qrbox: {width: 220, height: 220}}, async credential => {
-    await submit('qr', credential, eventId, csrf, captureGeneration);
-  }, () => {});
-  cameraTask = task; controls();
-  try { await task; }
-  catch (error) {
-    if (reader === current) { reader = null; try { current.clear(); } catch {} }
-    $('result').textContent = `Camera could not start: ${error.message}. Allow camera access, then try again.`;
-  } finally { if (cameraTask === task) cameraTask = null; controls(); }
+  if (!access?.event || !confirmed || camera || nfcController || document.hidden ||
+      $('scan-method').value === 'nfc' || managing || generation !== beforeRefresh) return;
+  const eventId = access.event.id, captureGeneration = ++generation;
+  const current = {reader: null, started: false, cancelled: false, closing: null};
+  camera = current; controls();
+  try {
+    if (typeof Html5Qrcode !== 'function') throw Error('QR scanner software is unavailable. Reload while connected or use NFC.');
+    current.reader = new Html5Qrcode('camera');
+    await current.reader.start({facingMode: 'environment'}, {fps: 8, qrbox: {width: 220, height: 220}},
+      credential => submit('qr', credential, eventId, captureGeneration), () => {});
+    current.started = true;
+  } catch (error) {
+    if (!current.cancelled) $('result').textContent = `Camera could not start: ${error.message || error}`;
+  } finally {
+    if (!current.started || current.cancelled) await (current.closing ||= releaseCamera(current));
+    controls();
+  }
 };
 refresh();
 setInterval(refresh, 10000);

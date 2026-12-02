@@ -66,6 +66,29 @@ class MysqlStore {
     const [rows] = await this.pool.query("SELECT id, name, area, type, startedAt FROM events WHERE status='active' LIMIT 1");
     return rows[0] || null;
   }
+  async scannerSummary() {
+    // One snapshot of the current event. A left join retains drills with no participants.
+    const [rows] = await this.pool.query(`
+      SELECT e.id AS eventId, p.blockId AS id, MIN(p.blockLabel) AS label,
+        COUNT(CASE WHEN p.expected THEN 1 END) AS total,
+        COUNT(CASE WHEN p.expected AND c.status = 'confirmed' THEN 1 END) AS safe,
+        COUNT(CASE WHEN NOT p.expected AND c.status = 'confirmed' THEN 1 END) AS additional
+      FROM (SELECT id FROM events WHERE status = 'active' LIMIT 1) AS e
+      LEFT JOIN participants AS p ON p.eventId = e.id
+      LEFT JOIN checkins AS c ON c.eventId = p.eventId AND c.studentId = p.studentId
+      GROUP BY e.id, p.blockId ORDER BY label, id`);
+    if (!rows.length) return {eventId: null, sections: []};
+    const summary = {eventId: rows[0].eventId, total: 0, safe: 0, additional: 0, sections: []};
+    for (const row of rows) {
+      if (row.id === null) continue;
+      const section = {id: row.id, label: row.label, total: Number(row.total), safe: Number(row.safe), additional: Number(row.additional)};
+      summary.sections.push(section);
+      summary.total += section.total;
+      summary.safe += section.safe;
+      summary.additional += section.additional;
+    }
+    return summary;
+  }
   async findUser(field, value) {
     if (!['id', 'username'].includes(field)) throw new Error('Invalid user lookup.');
     const [rows] = await this.pool.execute(`SELECT * FROM users WHERE \`${field}\` = ? LIMIT 1`, [value]);
@@ -121,6 +144,7 @@ class MysqlStore {
           await conn.execute(`INSERT INTO \`${table}\` (${fields.map(key => '\`' + key + '\`').join(',')}) VALUES ${placeholders} ON DUPLICATE KEY UPDATE ${fields.filter(key => key !== 'id').map(key => '\`' + key + '\`=VALUES(\`' + key + '\`)').join(',')}`, values);
         }
       }
+      await options.beforeCommit?.(next, conn, result);
       await conn.commit();
       return result;
     } catch (e) {

@@ -13,6 +13,12 @@ const {
 const D = require('../src/domain');
 const {fakeIndexedDB} = require('./helpers/indexeddb');
 const {offlinePack} = require('../src/offline-directory');
+test('registered scanner can deliberately open the signed-in app during an active event', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const scanner = fs.readFileSync(path.join(__dirname, '../public/scanner.html'), 'utf8');
+  assert.match(app, /new URLSearchParams\(location\.search\)\.get\('signin'\) === '1'/);
+  assert(scanner.includes('id="sign-in" href="/?signin=1"'));
+});
 function environment() {
   const f = {
     db: D.baseDb({
@@ -464,6 +470,19 @@ test('offline reload recovers the session before uploading and refuses another a
   assert.equal(other.db.checkins.length, 0);
 });
 
+test('a rejected signed-in mutation clears offline access and preserves queued arrivals', async () => {
+  const e = await ready();
+  e.setNetwork(true);
+  await e.run('refresh(false)');
+  await e.run('record({method:"qr",credential:state.pack.students[0].qrToken})');
+  e.context.fetch = async () => ({ok:false, status:401, json:async () => {throw Error('HTML');}});
+  await assert.rejects(e.run('api("/classes", {})'), error => error.status === 401);
+  assert.equal(e.run('state.user'), null);
+  assert.equal(e.idb.rows.get('session'), null);
+  assert.equal(e.idb.rows.get('pack'), null);
+  assert.equal(e.idb.rows.get('queue').length, 1);
+});
+
 test('prepared app reopens during a gateway outage and respects an explicit authentication failure', async () => {
   const e = await ready();
   e.setNetwork(true);
@@ -481,6 +500,8 @@ test('prepared app reopens during a gateway outage and respects an explicit auth
   e.run('state.user=null;state.data=null');
   await e.run('boot()');
   assert.equal(e.run('state.user'), null);
+  assert.equal(e.idb.rows.get('session'), null);
+  assert.equal(e.idb.rows.get('pack'), null);
   assert.match(e.node('#app').innerHTML, /Back|Sign in/);
 });
 
@@ -724,6 +745,13 @@ test('a rejected credential remains visible for review and an expired session ke
   await assert.rejects(e.run('syncQueue()'), /sign in again/);
   assert.equal(e.idb.rows.get('queue').length, 1);
   assert.equal(e.run('state.user'), null);
+  assert.equal(e.idb.rows.get('session'), null);
+  assert.equal(e.idb.rows.get('pack'), null);
+  e.context.fetch = async () => { throw Error('Offline'); };
+  await e.run('boot()');
+  assert.match(e.node('#app').innerHTML, /Sign in/);
+  assert.equal(e.run('state.user'), null);
+  assert.equal(e.idb.rows.get('queue').length, 1);
 });
 
 test('login has a main landmark and guest discovery does not load Socket.IO', async () => {
@@ -731,6 +759,7 @@ test('login has a main landmark and guest discovery does not load Socket.IO', as
   e.context.fetch = async url => ({ok: true, json: async () => url.endsWith('/config') ? e.config : {user:null,csrf:null}});
   await e.run('boot()');
   assert.match(e.node('#app').innerHTML, /<main class="login-page">/);
+  assert.match(e.node('#app').innerHTML, /name="username"[^>]*maxlength="191"/);
   assert.equal(e.run('state.socket'), null);
   assert(!fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8').includes('src="/socket.io/'));
 });

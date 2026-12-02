@@ -91,6 +91,7 @@ module.exports = function mountScanner({app, store, auth, io}) {
   });
   route('get', '/api/scanner/summary', async (req, res) => {
     const {user} = await device(req);
+    if (store.scannerSummary) return res.json(await store.scannerSummary());
     const db = await store.read(['events', 'participants', 'checkins']);
     const event = db.events.find(e => e.status === 'active');
     if (!event) return res.json({eventId: null, sections: []});

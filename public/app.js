@@ -127,7 +127,7 @@ function updateConnectionUI() {
   const summary = $('#offline-status');
   if (summary) summary.innerHTML = offlineSummary();
   const updated = $('#directory-updated');
-  if (updated) updated.textContent = state.pack?.userId === state.user?.id ? `Downloaded ${fmt(state.pack.preparedAt)}` : 'Student list not downloaded';
+  if (updated) updated.textContent = state.pack && state.pack.userId === state.user?.id ? `Downloaded ${fmt(state.pack.preparedAt)}` : 'Student list not downloaded';
   const note = $('#connection-note');
   if (note) note.innerHTML = connectionNotice();
   if (state.queue.some(record => record.error)) {
@@ -147,7 +147,7 @@ const scannerController = SafeTapScanners.create({
 const {stopReaders, startQr, startNfc, updateNfcUI} = scannerController;
 const offlineController = SafeTapOffline.create({
   state: state, device: SafeTapDevice, directory: SafeTapDirectory, api,
-  ui: {toast, showResult, updateConnectionUI, refresh, render: () => render(), stopReaders, login: () => login(),
+  ui: {toast, showResult, updateConnectionUI, refresh, render: () => render(), clearSession,
     updateQueueUI() {
       const target = $('#device-queue');
       if (target) target.innerHTML = queueList();
@@ -156,6 +156,7 @@ const offlineController = SafeTapOffline.create({
 });
 const {record, syncQueue, updateQueue, saveOfflinePack, cacheOfflineAssets, prepare} = offlineController;
 async function api(url, body) {
+  const generation = sessionGeneration;
   let res;
   try {
     res = await fetch('/api' + url, {
@@ -181,7 +182,10 @@ async function api(url, body) {
     updateConnectionUI();
     throw Object.assign(new Error('SparTap is temporarily unavailable. Your saved scans stay on this phone.'), {network: true, status: res.status});
   }
-  const data = await res.json();
+  if (res.status === 401 && url !== '/login' && state.user && generation === sessionGeneration) {
+    await clearSession();
+  }
+  const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(friendlyError(data.error || 'Request failed.')), {
     status: res.status
   });
@@ -270,12 +274,25 @@ const views = SafeTapViews.create({
   offlineReadiness, offlineSummary, connectionNotice
 });
 const {login, render, eventStrip, metrics, filteredPeople, dashboard, roomPeople, floorMap, roomDetail, peopleFilters, peopleTable, attendance, scanner, students, directoryRows, team, history, reportView, queueList, offline} = views;
+let sessionGeneration = 0;
+async function clearSession() {
+  sessionGeneration++;
+  state.user = state.csrf = state.data = state.report = state.pack = null;
+  state.socket?.disconnect();
+  clearTimeout(connectSocket.timer);
+  connectSocket.timer = null;
+  if ($('#modal').open) $('#modal').close();
+  login();
+  await Promise.all([localSet('session', null), localSet('pack', null), stopReaders()]);
+}
 async function refresh(renderPage = true) {
+  const generation = sessionGeneration;
   try {
     // An offline reload restores local data but never persists a CSRF token.
     // Recover the current session before uploading the device queue.
     if (!state.csrf) {
       const auth = await api('/me');
+      if (generation !== sessionGeneration) return;
       if (state.user && auth.user.id !== state.user.id) throw Object.assign(new Error('Sign in with the account that saved these records.'), {status: 401});
       state.csrf = auth.csrf;
       state.user = auth.user;
@@ -285,6 +302,7 @@ async function refresh(renderPage = true) {
     state.config = await api('/config');
     const knownVersion = state.data?.user.id === state.user?.id ? state.data.directoryVersion : null;
     const next = await api('/state' + (knownVersion ? '?directoryVersion=' + encodeURIComponent(knownVersion) : ''));
+    if (generation !== sessionGeneration) return;
     state.data = {...next, students: next.students || state.data?.students, blocks: next.blocks || state.data?.blocks};
     state.user = state.data.user;
     await localSet('session', {
@@ -307,9 +325,7 @@ async function refresh(renderPage = true) {
     if (e.status === 401) {
       state.online = false;
       toast('Sign in again to upload records. Your saved scans are still on this phone.');
-      state.user = null;
-      await stopReaders();
-      login();
+      if (generation === sessionGeneration) await clearSession();
       throw e;
     } else {
       state.online = false;
@@ -389,7 +405,7 @@ function studentForm(id) {
 }
 function repForm(id) {
   const u = id ? state.data.reps.find(u => u.id === id) : {};
-  formModal(id ? 'Edit representative' : 'Add representative', 'Representatives manage assigned classes and can scan all CICS blocks in an evacuation.', 'rep', `<input type="hidden" name="id" value="${esc(u.id || '')}">${field('name', 'Name', 'text', u.name || '', 'required')}${field('username', 'Username', 'text', u.username || '', 'required')}${field('password', id ? 'New password (optional)' : 'Password', 'password', '', 'minlength="12" maxlength="128" ' + (id ? '' : 'required'))}<p><small>Assigned blocks</small></p>${state.data.blocks.map(b => `<label class="checkbox-label"><input type="checkbox" name="blockIds" value="${b.id}" ${u.blockIds?.includes(b.id) ? 'checked' : ''}>${esc(b.program + ' ' + b.code + ' · ' + b.term)}</label>`).join('')}<label class="checkbox-label"><input type="checkbox" name="active" ${u.active !== false ? 'checked' : ''}>Account enabled</label>`);
+  formModal(id ? 'Edit representative' : 'Add representative', 'Representatives manage assigned classes and can scan all CICS blocks in an evacuation.', 'rep', `<input type="hidden" name="id" value="${esc(u.id || '')}">${field('name', 'Name', 'text', u.name || '', 'required')}${id ? field('username', 'Username', 'text', u.username || '', 'required') + field('password', 'New password (optional)', 'password', '', 'minlength="12" maxlength="128"') : field('email', 'School email', 'email', '', 'required') + '<p>The representative opens school email sign-in → Forgot password to verify their email and set a password.</p>'}<p><small>Assigned blocks</small></p>${state.data.blocks.map(b => `<label class="checkbox-label"><input type="checkbox" name="blockIds" value="${b.id}" ${u.blockIds?.includes(b.id) ? 'checked' : ''}>${esc(b.program + ' ' + b.code + ' · ' + b.term)}</label>`).join('')}<label class="checkbox-label"><input type="checkbox" name="active" ${u.active !== false ? 'checked' : ''}>Account enabled</label>`);
 }
 async function action(el) {
   const a = el.dataset.action,
@@ -507,15 +523,7 @@ async function action(el) {
     await updateQueue(rows => rows);
     if (state.queue.length || state.busy || syncQueue.running) return toast('Upload or remove the saved records before signing out.');
     await api('/logout', {});
-    await stopReaders();
-    state.socket?.disconnect();
-    await localSet('pack', null);
-    await localSet('session', null);
-    state.pack = null;
-    state.user = null;
-    state.data = null;
-    state.csrf = null;
-    return login();
+    return clearSession();
   }
 }
 function parseCsv(source) {
@@ -563,6 +571,7 @@ async function submit(form) {
       state.csrf = null;
       throw new Error('This device has unsynced records from another user. Sign in with that same account to sync them first.');
     }
+    sessionGeneration++;
     state.socket?.disconnect();
     state.data = null;
     state.report = null;
@@ -609,7 +618,7 @@ async function submit(form) {
     if (body.id && !body.nfcUid && !f.has('clearNfc')) delete body.nfcUid;
   }
   if (type === 'rep') {
-    route = '/reps';
+    route = body.id ? '/reps' : '/auth/representatives';
     body.active = f.has('active');
     body.blockIds = f.getAll('blockIds');
     if (!body.id) delete body.id;
@@ -748,7 +757,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pageshow', () => resumeConnection());
 let checkingEmergency = false;
 async function checkEmergencyAccess() {
-  if (state.user || checkingEmergency || !navigator.onLine) return;
+  if (state.user || checkingEmergency || !navigator.onLine || new URLSearchParams(location.search).get('signin') === '1') return;
   checkingEmergency = true;
   try {
     const response = await fetch('/api/scanner', {cache: 'no-store'});
@@ -767,13 +776,7 @@ async function boot() {
       const auth = await api('/session');
       verifiedUser = auth.user;
       if (!auth.user) {
-        await localSet('session', null);
-        await localSet('pack', null);
-        state.pack = null;
-        state.data = null;
-        state.user = null;
-        state.csrf = null;
-        login();
+        await clearSession();
         await checkEmergencyAccess();
         return;
       }
@@ -805,7 +808,8 @@ async function boot() {
           online: false
         });
         render();
-      } else login();
+      } else if (e.status === 401) await clearSession();
+      else login();
     }
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => toast('Offline app installation failed. Check the secure connection.'));
   } catch (e) {

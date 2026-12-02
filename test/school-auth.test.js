@@ -73,3 +73,19 @@ test('Google requires browser-bound state, approved email and stable subject; ca
  const second=await req('google/start'),secondUrl=new URL(second.headers.location),secondCookie=[second.headers['set-cookie']].flat()[0].split(';')[0];
  assert.equal((await req(`google/callback?state=${secondUrl.searchParams.get('state')}&code=different-subject`,undefined,{cookie:secondCookie})).status,403);
 });
+test('admin can provision a school-email representative for first-time verification',async()=>{
+ const {req,store,repo,user}=setup();
+ const email=`${'a'.repeat(70)}@g.batstate-u.edu.ph`;
+ const body={name:'New Representative',email,blockIds:[store.db.blocks[0].id]};
+ assert.equal((await req('representatives',body)).status,401);
+ assert.equal((await req('representatives',body,{'x-admin':'yes'})).status,403);
+ const created=await req('representatives',body,{'x-admin':'yes','x-csrf-token':'test-csrf'});
+ assert.equal(created.status,200);
+ const rep=await store.findUser('username',email);
+ assert.equal(rep.role,'rep');assert.equal(rep.active,true);
+ assert.equal(rep.passwordHash.length>0,true);
+ assert.equal(rep.passwordHash.includes('SafeTapDemo123!'),false);
+ assert.equal((await repo(s=>s.links[email])).userId,rep.id);
+ assert.equal((await req('representatives',body,{'x-admin':'yes','x-csrf-token':'test-csrf'})).status,409);
+ assert.equal((await store.findUser('id',user.id)).role,'admin');
+});

@@ -8,11 +8,14 @@ const migration = `CREATE TABLE IF NOT EXISTS school_auth_state (id INT PRIMARY 
 function createRepository(store) {
  let memory = {links:{}, pending:{}, limits:{}, flows:{}};
  let tail = Promise.resolve(), ready;
- return fn => {
+ const ensure = async () => {
+  ready ||= store.pool.query(migration).then(() => store.pool.query("INSERT IGNORE INTO school_auth_state (id,data) VALUES (1, ?)", [JSON.stringify(memory)])).catch(error => { ready = null; throw error; });
+  await ready;
+ };
+ const repo = fn => {
   const job = tail.then(async () => {
    if (!store.pool) return fn(memory);
-   ready ||= store.pool.query(migration).then(() => store.pool.query("INSERT IGNORE INTO school_auth_state (id,data) VALUES (1, ?)", [JSON.stringify(memory)])).catch(error => { ready = null; throw error; });
-   await ready;
+   await ensure();
    const conn = await store.pool.getConnection();
    try {
     await conn.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
@@ -27,6 +30,21 @@ function createRepository(store) {
   });
   tail = job.catch(() => {}); return job;
  };
+ repo.withStoreTransaction = async fn => {
+  if (!store.pool) return repo(state => fn(state, null));
+  await ensure();
+  let state;
+  return store.transact(db => fn(state, db), {
+   beforeLoad: async conn => {
+    const [rows] = await conn.query('SELECT data FROM school_auth_state WHERE id=1 FOR UPDATE');
+    state = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+   },
+   beforeCommit: async (_db, conn) => {
+    await conn.execute('UPDATE school_auth_state SET data=? WHERE id=1', [JSON.stringify(state)]);
+   }
+  });
+ };
+ return repo;
 }
 function mountSchoolAuth({app, store, authenticate, originOK, issueSession, config = process.env, sendEmail, verifyGoogle}) {
  const repo = createRepository(store);
@@ -59,6 +77,23 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
   return {user,link};
  }
  route('get','/api/auth/options',async (req,res) => res.json({domain,otp:otpEnabled,google:googleEnabled}));
+ route('post','/api/auth/representatives',async (req,res)=>{
+  const actor=await admin(req), email=normalize(req.body.email);
+  D.need(otpEnabled,'Configure school email codes before creating an email account.',503);
+  const result=await repo.withStoreTransaction(async (s,db)=>{
+   const existing=db ? db.users.find(u=>u.username===email) : await store.findUser('username',email);
+   D.need(!s.links[email] && !existing,'School email already has an account.',409);
+   if(db) {
+    const current=db.users.find(u=>u.id===actor.id);
+    D.need(current?.role==='admin' && current.active && current.passwordHash===actor.passwordHash && current.authEpoch===actor.authEpoch,'Account access changed. Sign in again.',401);
+   }
+   const input={...req.body,id:undefined,username:email,password:randomBytes(32).toString('hex')};
+   const user=db ? D.saveRep(db,actor,input) : await store.transact(next=>D.saveRep(next,actor,input));
+   s.links[email]={userId:user.id,googleSub:null};
+   return user;
+  });
+  res.json(result);
+ });
  route('get','/api/auth/links',async (req,res) => {
   await admin(req);
   const db = await store.read(['users']);

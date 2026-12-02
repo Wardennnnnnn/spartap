@@ -3,7 +3,7 @@
 // The controller owns device persistence and uploads. UI callbacks keep it
 // independent of page markup, NFC hardware and the database implementation.
 globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
-  const {toast, showResult, updateConnectionUI, refresh, render, stopReaders, login} = ui;
+  const {toast, showResult, updateConnectionUI, refresh, render, clearSession} = ui;
   const localSet = device.set;
   const UPLOAD_DELAY = 5000;
   let uploadTimer;
@@ -121,10 +121,7 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
       }
     } catch (error) {
       if (error.status === 401) {
-        state.csrf = null;
-        state.user = null;
-        await stopReaders();
-        login();
+        if (state.user?.id === ownerId) await clearSession();
         toast('Sign in again to upload. Saved scans are still on this phone.');
       } else if (error.status === 403) state.csrf = null;
       throw error;
@@ -156,6 +153,7 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
     }
     if (state.user?.id !== ownerId || pack.userId !== ownerId) return;
     await localSet('pack', pack);
+    if (state.user?.id !== ownerId) return;
     state.pack = pack;
     state.offlineError = '';
     updateConnectionUI();
