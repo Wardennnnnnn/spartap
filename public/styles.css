@@ -838,3 +838,8 @@ button:disabled { opacity: 1; background: var(--surface-soft); color: var(--mute
   .sidebar { gap: 12px; padding-top: 16px; }
   .sidebar-brand { padding-bottom: 14px; }
 }
+
+/* Keep empty event panels compact on the dashboard. */
+.dashboard-grid .card-body.empty-recent-arrivals { padding: 8px 20px 14px; }
+.dashboard-grid .empty-recent-arrivals .empty,
+.empty-event-people .empty { padding: 12px 8px; }

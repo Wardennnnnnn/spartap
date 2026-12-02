@@ -35,7 +35,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     // A rerender replaces the camera preview element. Release its reader first.
     state.scanner?.stop()?.catch(() => {});
     if (!state.user || !state.data) return login();
-    if (state.page === 'registrations' && state.user.role !== 'admin') state.page = 'dashboard';
+    if (state.page === 'registrations') state.page = 'enrollment';
     const nav = visibleNav();
     const current = APP_NAV.find(([page]) => page === state.page);
     $('#app').innerHTML = `<a class="skip-link" href="#page">Skip to page content</a>
@@ -71,24 +71,24 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="content">
       <div id="connection-note">${connectionNotice()}</div>
       <div id="page" data-page="${esc(state.page)}" tabindex="-1">${{
-      dashboard, attendance, scanner, students, team, history, offline, registrations: () => globalThis.SafeTapRegistrations?.view() || ''
+      dashboard, attendance, scanner, students, team, history, offline, enrollment: () => state.user.role === 'admin' ? globalThis.SafeTapRegistrations?.view() || '' : heading('', 'Registration', 'Student card registration is managed by an administrator.') + '<a class="btn primary" href="/scanner.html">Open emergency scanner</a>'
     }[state.page]()}
       </div>
       <footer class="footer-note"><details class="photo-credit"><summary>Photo credit</summary><p>Campus photo: <a href="https://commons.wikimedia.org/wiki/File:College_of_Engineering,_Architecture,_Fine_Arts_and_Computing_Sciences_Building.JPG">Kampfgruppe</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a> · resized and tinted</p></details>
       </footer>
       </div>
       </main>
-      <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'scanner'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
+      <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
       </nav>
       </div>`;
-    if (state.page === 'registrations') globalThis.SafeTapRegistrations?.mount(state);
+    if (state.page === 'enrollment' && state.user.role === 'admin') globalThis.SafeTapRegistrations?.mount(state);
   }
   function eventStrip() {
     const active = state.data.active;
     if (!active) return `<div class="event-strip"><div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>No active evacuation</strong><p>Counts will appear when an event starts.</p></div>${state.user.role === 'admin' ? `<div class="actions event-start-actions">${btn('Start drill', 'start-event', 'primary', state.online ? '' : 'disabled')}${btn('Start actual emergency', 'start-emergency', 'emergency', state.online ? '' : 'disabled')}</div>` : ''}</div>`;
     return `<div class="event-strip">
       <div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>${esc(active.event.name)}</strong><p>${esc(active.event.area)} · Started ${fmt(active.event.startedAt)}</p></div>
-      <div class="actions">${badge(active.event.type === 'drill' ? 'DRILL ACTIVE' : 'EVACUATION ACTIVE', active.event.type === 'drill' ? 'blue' : 'red')}${btn('Scan IDs', 'navigate', 'primary', 'data-page="scanner"')}${state.user.role === 'admin' ? btn('End event', 'close-event', 'danger small', `data-id="${active.event.id}"`) : ''}</div>
+      <div class="actions">${badge(active.event.type === 'drill' ? 'DRILL ACTIVE' : 'EVACUATION ACTIVE', active.event.type === 'drill' ? 'blue' : 'red')}<a class="btn primary" href="/scanner.html">Emergency scanner</a>${state.user.role === 'admin' ? btn('End event', 'close-event', 'danger small', `data-id="${active.event.id}"`) : ''}</div>
     </div>`;
   }
   function metrics(event) {
@@ -128,7 +128,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
           }).join('') : empty('No blocks yet', '')}</div>
         </details>
         ${active ? `<section class="card"><div class="card-header"><h2 class="section-title">${icon('clock')}Recent arrivals</h2>${badge('Confirmed', 'green')}</div>
-          <div class="card-body">${checkins.length ? checkins.map(checkin => {
+          <div class="card-body${checkins.length ? '' : ' empty-recent-arrivals'}">${checkins.length ? checkins.map(checkin => {
             const person = active.people.find(person => person.studentId === checkin.studentId);
             return `<div class="list-row"><div class="mini-avatar">${esc(initials(person?.name || '?'))}</div><div><strong>${esc(person?.name)}</strong><small>${esc(person?.blockLabel)} · ${esc(checkin.method.toUpperCase())}</small><small>${fmt(checkin.receivedAt)}</small></div></div>`;
           }).join('') : empty('No arrivals yet', '')}</div>
@@ -143,8 +143,8 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
           <p class="map-note">Last recorded rooms, not current locations. Room clearance is not tracked.</p>
           ${btn('Original floor plan', 'reference', 'small')}${roomDetail()}</div>`}
       </details>
-      ${active ? `<section class="card" id="student-list"><div class="card-header"><h2 class="section-title">${icon('students')}Students</h2>${badge(`${active.people.length} records`)}</div>
-        ${peopleFilters()}<div class="table-wrap">${peopleTable(filteredPeople(active.people))}</div>
+      ${active ? `<section class="card" id="student-list"><div class="card-header"><h2 class="section-title">${icon('students')}Students in this event</h2>${badge(`${active.people.length} students`)}</div>
+        ${active.people.length ? `${peopleFilters()}<div class="table-wrap">${peopleTable(filteredPeople(active.people))}</div>` : `<div class="card-body empty-event-people">${empty('No students in this event yet', 'Scanned arrivals will appear here.')}</div>`}
       </section>` : ''}`;
   }
   function roomPeople(roomId) {

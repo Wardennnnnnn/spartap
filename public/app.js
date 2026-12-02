@@ -89,11 +89,10 @@ const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="
 const APP_NAV = [
   ['dashboard', 'overview', 'Overview'],
   ['attendance', 'attendance', 'Attendance'],
-  ['scanner', 'scan', 'Scan IDs'],
+  ['enrollment', 'scan', 'Registration'],
   ['offline', 'offline', 'Offline records'],
   ['students', 'students', 'Students & blocks'],
   ['team', 'team', 'Representatives'],
-  ['registrations', 'team', 'Registrations'],
   ['history', 'history', 'Reports']
 ];
 const visibleNav = () => APP_NAV.filter(([page]) => state.user?.role === 'admin' || !['students', 'team', 'registrations'].includes(page));
@@ -255,7 +254,8 @@ modalElement.onpointerdown = event => {
   backdropPress = event.button === 0 && isModalBackdrop(event);
 };
 modalElement.onpointercancel = () => { backdropPress = false; };
-modalElement.onclose = () => { backdropPress = false; };
+let enrollmentReaderController;
+modalElement.onclose = () => { backdropPress = false; enrollmentReaderController?.abort(); enrollmentReaderController = null; };
 modalElement.onclick = event => {
   const dismiss = backdropPress && isModalBackdrop(event);
   backdropPress = false;
@@ -348,7 +348,7 @@ async function connectSocket() {
       if (connectSocket.timer) return;
       connectSocket.timer = setTimeout(() => {
         connectSocket.timer = null;
-        refresh(!$('#modal').open && !['scanner', 'students', 'attendance', 'team', 'registrations'].includes(state.page)).catch(() => {});
+        refresh(!$('#modal').open && !['scanner', 'students', 'attendance', 'team', 'registrations', 'enrollment'].includes(state.page)).catch(() => {});
       }, state.page === 'scanner' ? 5000 : 500);
     });
     state.socket.on('connect', () => {
@@ -402,7 +402,7 @@ function offlineReadiness() {
 }
 function studentForm(id) {
   const s = id ? state.data.students.find(s => s.id === id) : {};
-  formModal(id ? 'Edit student' : 'Register student', 'Use a unique student number. Each student gets a QR code automatically.', 'student', `<input type="hidden" name="id" value="${esc(s.id || '')}"><div class="form-grid">${field('name', 'Full name', 'text', s.name || '', 'required maxlength="120"')}${field('studentNumber', 'Student number', 'text', s.studentNumber || '', 'required maxlength="40"')}${selectField('blockId', 'Program / block', blockOptions(s.blockId))}${field('nfcUid', id ? 'NFC ID (leave blank to keep current ID)' : 'NFC ID (optional)', 'text', '', 'placeholder="04:A1:B2:C3:D4:E5"')}<div class="full"><label class="checkbox-label"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>Active student</label>${id ? '<label class="checkbox-label"><input type="checkbox" name="clearNfc">Remove existing NFC ID</label>' : ''}</div></div>`);
+  formModal(id ? 'Edit student' : 'Register student', 'Use a unique student number. Each student gets a QR code automatically.', 'student', `<input type="hidden" name="id" value="${esc(s.id || '')}"><div class="form-grid">${field('name', 'Full name', 'text', s.name || '', 'required maxlength="120"')}${field('studentNumber', 'Student number', 'text', s.studentNumber || '', 'required maxlength="40"')}${selectField('blockId', 'Program / block', blockOptions(s.blockId))}${btn('Tap NFC card', 'enroll-nfc', '', 'id="enroll-nfc"')}<p id="enroll-nfc-status" role="status" aria-live="polite">Use Android Chrome with NFC enabled. Tap a card, review the UID, then Save.</p>${field('nfcUid', id ? 'NFC ID (leave blank to keep current ID)' : 'NFC ID (optional)', 'text', '', 'placeholder="04:A1:B2:C3:D4:E5"')}<div class="full"><label class="checkbox-label"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}>Active student</label>${id ? '<label class="checkbox-label"><input type="checkbox" name="clearNfc">Remove existing NFC ID</label>' : ''}</div></div>`);
 }
 function repForm(id) {
   const u = id ? state.data.reps.find(u => u.id === id) : {};
@@ -412,15 +412,44 @@ async function action(el) {
   const a = el.dataset.action,
     id = el.dataset.id;
   if (a === 'theme') { window.SafeTapTheme?.toggle(); updateThemeButtons(); return; }
+  if (a === 'enroll-nfc') {
+    if (state.user.role !== 'admin') return;
+    const status = $('#enroll-nfc-status');
+    const input = $('#modal').querySelector('[name="nfcUid"]');
+    if (!status || !input) return;
+    if (!('NDEFReader' in window)) { status.textContent = 'NFC requires Android Chrome and an NFC-capable phone. You can also enter the UID below.'; return; }
+    enrollmentReaderController?.abort();
+    const controller = new AbortController();
+    enrollmentReaderController = controller;
+    try {
+      const reader = new NDEFReader();
+      reader.onreading = event => {
+        if (controller.signal.aborted || !$('#modal').open) return;
+        const uid = String(event.serialNumber || '').replace(/[:\s-]/g, '').toUpperCase();
+        if (!/^[0-9A-F]{4,40}$/.test(uid) || uid.length % 2) { status.textContent = 'Could not read the card UID. Try another tap.'; return; }
+        input.value = uid;
+        const clear = $('#modal').querySelector('[name="clearNfc"]');
+        if (clear) clear.checked = false;
+        status.textContent = 'Card read: ' + uid + '. Review the student details, then Save to register this card.';
+        controller.abort();
+      };
+      reader.onreadingerror = () => { if (!controller.signal.aborted) status.textContent = 'Could not read the card. Hold it near the NFC antenna and try again.'; };
+      await reader.scan({signal: controller.signal});
+      if (!controller.signal.aborted) status.textContent = 'Ready. Hold the student card against the phone.';
+    } catch (error) {
+      if (!controller.signal.aborted) status.textContent = 'NFC could not start. Enable NFC and allow browser access, then try again.';
+    }
+    return;
+  }
   if (a === 'close-modal') return $('#modal').close();
   if (a === 'more') {
-    return modal('More options', '', `<nav class="more-nav" aria-label="More pages">${visibleNav().filter(([page]) => !['dashboard', 'attendance', 'scanner'].includes(page)).map(([page, symbol, label]) => btn(icon(symbol) + label, 'navigate', '', `data-page="${page}"`)).join('')}<a class="btn" href="/scanner.html">${icon('scan')}Scanner setup</a></nav><div class="more-account"><strong>${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${btn(icon('logout') + 'Sign out', 'logout', '')}</div>`);
+    return modal('More options', '', `<nav class="more-nav" aria-label="More pages">${visibleNav().filter(([page]) => !['dashboard', 'attendance', 'enrollment'].includes(page)).map(([page, symbol, label]) => btn(icon(symbol) + label, 'navigate', '', `data-page="${page}"`)).join('')}<a class="btn" href="/scanner.html">${icon('scan')}Scanner setup</a></nav><div class="more-account"><strong>${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${btn(icon('logout') + 'Sign out', 'logout', '')}</div>`);
   }
   if (a === 'navigate') {
     await stopReaders();
     if ($('#modal').open) $('#modal').close();
     state.page = el.dataset.page;
-    globalThis.history?.replaceState?.(null, '', state.page === 'registrations' ? '#registrations' : (globalThis.location?.pathname || '/') + (globalThis.location?.search || ''));
+    globalThis.history?.replaceState?.(null, '', ['registrations', 'enrollment'].includes(state.page) ? '#registrations' : (globalThis.location?.pathname || '/') + (globalThis.location?.search || ''));
     state.report = null;
     render();
     $('#page')?.focus?.({preventScroll:true});

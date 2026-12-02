@@ -160,6 +160,34 @@ async function ready() {
   e.run('state.user=testState.user;state.data=testState;state.pack=testPack;state.config={demo:true};state.online=false;');
   return e;
 }
+test('registration replaces the scan tab and More entry, while evacuation opens the dedicated scanner', async () => {
+  const e = await ready();
+  e.run('state.page="dashboard";render()');
+  const html = e.node('#app').innerHTML;
+  assert.match(html, /data-page="enrollment"/);
+  assert.doesNotMatch(html, /data-page="registrations"/);
+  assert.match(html, /href="\/scanner.html">Emergency scanner/);
+  await e.run('action({dataset:{action:"more"}})');
+  assert.doesNotMatch(e.node('#modal').innerHTML, /data-page="enrollment"|data-page="registrations"/);
+});
+
+test('NFC enrollment reads a UID into the student form without saving or recording an arrival', async () => {
+  const e = await ready();
+  const input = {value:''};
+  e.node('#modal').open = true;
+  e.node('#modal').querySelector = selector => selector === '[name="nfcUid"]' ? input : null;
+  e.context.NDEFReader = class {
+    constructor() { e.context.enrollmentTestReader = this; }
+    async scan(options) { e.context.enrollmentTestSignal = options.signal; }
+  };
+  e.context.window.NDEFReader = e.context.NDEFReader;
+  await e.run('action({dataset:{action:"enroll-nfc"}})');
+  e.run('enrollmentTestReader.onreading({serialNumber:"04:AA:BB:CC"})');
+  assert.equal(input.value, '04AABBCC');
+  assert.equal(e.context.enrollmentTestSignal.aborted, true);
+  assert.match(e.node('#enroll-nfc-status').textContent, /Review the student details/);
+  assert.equal(e.requests.filter(r => r.options?.method === 'POST').length, 0);
+});
 test('all client pages render, escape student HTML, and preserve CAFAD scope', async () => {
   const e = await ready();
   e.run('state.data.students[0].name="<img src=x onerror=alert(1)>"');
@@ -191,6 +219,21 @@ test('overview keeps event type, data age, counts and role-specific actions clea
   assert.doesNotMatch(html, /data-action="close-event"/);
   assert.doesNotMatch(html, /Offline data/);
   assert.match(html, /Student list on this phone/);
+});
+
+test('dashboard makes empty event panels compact and labels event participants accurately', async () => {
+  const e = await ready();
+  e.run('state.page="dashboard";render()');
+  let html = e.node('#app').innerHTML;
+  assert.match(html, /Students in this event/);
+  assert.match(html, /class="card-body empty-recent-arrivals"/);
+  assert.match(html, /placeholder="Search name or student number"/);
+
+  e.run('state.data.active.people=[];state.data.active.checkins=[];render()');
+  html = e.node('#app').innerHTML;
+  assert.match(html, /0 students/);
+  assert.match(html, /No students in this event yet/);
+  assert.doesNotMatch(html, /id="people-search"/);
 });
 
 test('overview program filter retains selected program across renders', async () => {
