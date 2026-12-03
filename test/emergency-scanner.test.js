@@ -16,7 +16,7 @@ async function setup({registered=true,signedIn=true,nfc=false}={}){
    else if(path==='/api/session')data={user:state.signedIn?{id:'u1',name:'Representative'}:null,csrf:'session-csrf'};
    else if(path==='/api/scanner/summary'){if(state.countsGate)await state.countsGate;data={eventId:state.event?.id,total:5,safe:2,additional:1,sections:[{id:'b1',label:'Section A',total:3,safe:1,additional:0}]};}
    else if(path==='/api/scanner/checkin'){if(state.failCheckin)throw Error('Connection lost');if(state.checkinGate)await state.checkinGate;data={name:'Student',section:'Section A',status:'confirmed'};}
-   else if(path==='/api/scanner/revoke'){state.registered=false;data={ok:true};}
+   else if((path==='/api/scanner/revoke'||path==='/api/scanner/disconnect')){state.registered=false;data={ok:true};}
    return {ok:status===200,status,json:async()=>data};
   },Html5Qrcode:class{async start(camera,config,callback){starts++;scan=callback;if(state.cameraGate)await state.cameraGate;}async stop(){stops++;}clear(){}}
  };

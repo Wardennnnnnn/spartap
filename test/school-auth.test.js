@@ -7,7 +7,7 @@ const D=require('../src/domain');
 const {verifyPassword}=require('../src/security');
 const {mountSchoolAuth}=require('../src/school-auth');
 const {request}=require('./helpers/request');
-function setup() {
+function setup(googleClaims = {}) {
  const store=new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));
  const user=store.db.users.find(u=>u.role==='admin'), app=express(), sent=[];
  app.use(express.json());
@@ -16,7 +16,7 @@ function setup() {
   originOK:req=>!req.headers.origin || req.headers.origin==='https://spartap.example',
   issueSession:async(req,res,u,redirect)=>redirect?res.redirect('/'):res.json({userId:u.id}),
   sendEmail:async(email,code)=>sent.push({email,code}),
-  verifyGoogle:async(code,flow)=>({email:'staff@g.batstate-u.edu.ph',sub:code,hd:'g.batstate-u.edu.ph',email_verified:true,nonce:flow.nonce})});
+  verifyGoogle:async(code,flow)=>({email:'staff@g.batstate-u.edu.ph',sub:code,hd:'g.batstate-u.edu.ph',email_verified:true,nonce:flow.nonce,...googleClaims})});
  app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
  const req=async(path,body,headers={})=>{const r=await request(app,{path:'/api/auth/'+path,method:body?'POST':'GET',headers,body});return {...r,data:r.body.startsWith('{')?JSON.parse(r.body):null};};
  const link=()=>req('links',{email:'staff@g.batstate-u.edu.ph',userId:user.id},{'x-admin':'yes','x-csrf-token':'test-csrf'});
@@ -24,9 +24,12 @@ function setup() {
 }
 test('admin approval, OTP single use, resend, limits, purpose separation and password reset',async()=>{
  const {store,user,sent,repo,req,link}=setup();
+ assert.equal((await req('me')).status,401);
+ assert.deepEqual((await req('me',undefined,{'x-admin':'yes'})).data,{email:null});
  assert.equal((await req('links')).status,401);
  assert.equal((await req('links',{email:'staff@g.batstate-u.edu.ph',userId:user.id},{'x-admin':'yes'})).status,403);
  assert.equal((await link()).status,200);
+ assert.deepEqual((await req('me',undefined,{'x-admin':'yes'})).data,{email:'staff@g.batstate-u.edu.ph'});
  assert.equal((await req('otp/request',{email:'any@gmail.com'})).status,400);
  assert.equal((await req('otp/request',{email:'outsider@g.batstate-u.edu.ph'})).status,200);
  assert.equal(sent.length,0);
@@ -88,4 +91,41 @@ test('admin can provision a school-email representative for first-time verificat
  assert.equal((await repo(s=>s.links[email])).userId,rep.id);
  assert.equal((await req('representatives',body,{'x-admin':'yes','x-csrf-token':'test-csrf'})).status,409);
  assert.equal((await store.findUser('id',user.id)).role,'admin');
+});
+
+test('Google callback requires verified school identity, matching nonce and approved link', async () => {
+ for (const claims of [{email_verified:false}, {hd:'example.com'}, {nonce:'mismatch'}, {sub:''}, {email:'unlinked@g.batstate-u.edu.ph'}]) {
+  const {req,link}=setup(claims);
+  await link();
+  const start=await req('google/start');
+  const state=new URL(start.headers.location).searchParams.get('state');
+  const cookie=[start.headers['set-cookie']].flat()[0].split(';')[0];
+  const callback=await req('google/callback?code=subject&state='+state,undefined,{cookie});
+  assert.equal(callback.status,403);
+ }
+});
+
+test('state exposes linked emails only for the signed-in user and admin-visible representatives', async t => {
+ const {createApplication}=require('../server');
+ const store=new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));
+ const instance=createApplication(store,{demo:true});
+ t.after(()=>instance.close());
+ const admin=store.db.users.find(u=>u.role==='admin'), rep=store.db.users.find(u=>u.username==='repit');
+ const adminEmail='manager@g.batstate-u.edu.ph', repEmail='representative@g.batstate-u.edu.ph';
+ await instance.app.locals.schoolAuthRepository(s=>{
+  s.links[adminEmail]={userId:admin.id,googleSub:'private-subject'};
+  s.links[repEmail]={userId:rep.id,googleSub:null};
+ });
+ async function state(user) {
+  const login=await request(instance.app,{path:'/api/login',method:'POST',body:{username:user.username,password:'SafeTapDemo123!'}});
+  const cookie=[login.headers['set-cookie']].flat()[0].split(';')[0];
+  return JSON.parse((await request(instance.app,{path:'/api/state',headers:{cookie}})).body);
+ }
+ const adminState=await state(admin), repState=await state(rep);
+ assert.equal(adminState.user.email,adminEmail);
+ assert.equal(adminState.reps.find(u=>u.id===rep.id).email,repEmail);
+ assert.equal(repState.user.email,repEmail);
+ assert.deepEqual(repState.reps,[]);
+ assert.equal(JSON.stringify(repState).includes(adminEmail),false);
+ assert.equal(JSON.stringify(adminState).includes('private-subject'),false);
 });

@@ -30,6 +30,12 @@ function createRepository(store) {
   });
   tail = job.catch(() => {}); return job;
  };
+ repo.readLinks = async () => {
+  if (!store.pool) return repo(s=>structuredClone(s.links));
+  await ensure();
+  const [rows]=await store.pool.query("SELECT JSON_EXTRACT(data,'$.links') AS links FROM school_auth_state WHERE id=1");
+  return typeof rows[0].links==='string' ? JSON.parse(rows[0].links) : rows[0].links;
+ };
  repo.withStoreTransaction = async fn => {
   if (!store.pool) return repo(state => fn(state, null));
   await ensure();
@@ -77,6 +83,12 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
   return {user,link};
  }
  route('get','/api/auth/options',async (req,res) => res.json({domain,otp:otpEnabled,google:googleEnabled}));
+ route('get','/api/auth/me',async (req,res)=>{
+  const {user}=await authenticate(req);
+  const links=await repo.readLinks();
+  const email=Object.keys(links).find(address=>links[address].userId===user.id) || null;
+  res.json({email});
+ });
  route('post','/api/auth/representatives',async (req,res)=>{
   const actor=await admin(req), email=normalize(req.body.email);
   D.need(otpEnabled,'Configure school email codes before creating an email account.',503);
@@ -97,7 +109,7 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
  route('get','/api/auth/links',async (req,res) => {
   await admin(req);
   const db = await store.read(['users']);
-  const links = await repo(s => Object.entries(s.links).map(([email,v])=>({email,userId:v.userId})));
+  const links = Object.entries(await repo.readLinks()).map(([email,v])=>({email,userId:v.userId}));
   res.json({links,users:db.users.map(u=>({id:u.id,name:u.name,username:u.username,active:u.active}))});
  });
  route('post','/api/auth/links',async (req,res) => {
@@ -187,7 +199,7 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
    if(verifyGoogle) payload=await verifyGoogle(req.query.code,flow);
    else {const {tokens}=await google.getToken({code:req.query.code,codeVerifier:flow.verifier});const ticket=await google.verifyIdToken({idToken:tokens.id_token,audience:config.GOOGLE_CLIENT_ID});payload=ticket.getPayload();}
   } catch {throw new D.Fault('Google could not verify this sign-in. Try again.',401);}
-  D.need(payload?.email_verified===true && payload.hd===domain && payload.nonce===flow.nonce && typeof payload.sub==='string','Use your verified school Google account.',403);
+  D.need(payload?.email_verified===true && payload.hd===domain && payload.nonce===flow.nonce && typeof payload.sub==='string' && payload.sub.length>0,'Use your verified school Google account.',403);
   const email=normalize(payload.email), {user}=await approved(email);
   await repo(s=>{const link=s.links[email];D.need(link?.userId===user.id && (!link.googleSub || link.googleSub===payload.sub),'Google account does not match the approved account.',403);link.googleSub=payload.sub;});
   await issueSession(req,res,user,true);

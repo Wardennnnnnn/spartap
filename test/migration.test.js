@@ -13,10 +13,25 @@ function directory() {
 function fakePool({populated = false, failStudent = false} = {}) {
   let state = populated ? directory() : Object.fromEntries(D.TABLES.map(t => [t, []]));
   const operations = [];
+  const deviceColumns = new Set(['userId', 'tokenHash', 'csrf']);
   const pool = {
     operations,
     get db() {return structuredClone(state);},
-    async query(sql) { operations.push(sql); return [{}]; },
+    async query(sql) {
+      operations.push(sql);
+      if (sql === "SHOW COLUMNS FROM users LIKE 'authEpoch'") return [[{Field:'authEpoch'}]];
+      if (sql === 'SHOW COLUMNS FROM scanner_devices') return [Array.from(deviceColumns, Field => ({Field}))];
+      const added = sql.match(/^ALTER TABLE scanner_devices ADD COLUMN (lastSeen|expiresAt) BIGINT DEFAULT NULL$/);
+      if (added) deviceColumns.add(added[1]);
+      return [{}];
+    },
+    async execute(sql, args) {
+      operations.push(sql);
+      assert.equal(sql, 'UPDATE scanner_devices SET expiresAt=? WHERE expiresAt IS NULL');
+      assert(deviceColumns.has('lastSeen') && deviceColumns.has('expiresAt'));
+      assert(Number.isSafeInteger(args[0]) && args[0] > Date.now());
+      return [{affectedRows:0}];
+    },
     async getConnection() {
       let working = null;
       const conn = {

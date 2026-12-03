@@ -94,3 +94,7 @@ npm run check
 | `docs/` | Architecture, testing and deployment guides |
 
 See [Architecture](docs/architecture.md), [Testing](docs/testing.md) and [Deployment](docs/deployment.md).
+
+### Image attribution
+
+Campus photo: [Kampfgruppe, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:College_of_Engineering,_Architecture,_Fine_Arts_and_Computing_Sciences_Building.JPG), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Cropped and tinted in the interface.

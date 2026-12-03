@@ -36,6 +36,9 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     state.scanner?.stop()?.catch(() => {});
     if (!state.user || !state.data) return login();
     if (state.page === 'registrations') state.page = 'enrollment';
+    state.data.students = SafeTapDirectory.sort(state.data.students, state.data.blocks);
+    state.data.blocks = [...state.data.blocks].sort((a,b) => a.code.localeCompare(b.code, 'en', {numeric:true}) || a.program.localeCompare(b.program));
+    if (state.data.active) state.data.active.people = SafeTapDirectory.sort(state.data.active.people, state.data.blocks);
     const nav = visibleNav();
     const current = APP_NAV.find(([page]) => page === state.page);
     $('#app').innerHTML = `<a class="skip-link" href="#page">Skip to page content</a>
@@ -56,7 +59,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="user-card">
       <div class="avatar">${esc(initials(state.user.name))}
       </div>
-      <div class="user-info"><strong title="${esc(state.user.name)}">${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>
+      <div class="user-info"><strong title="${esc(state.user.name)}">${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${state.user.email ? `<small class="account-email" title="${esc(state.user.email)}">${esc(state.user.email)}</small>` : ''}
       </div><button class="logout" data-action="logout" title="Sign out" aria-label="Sign out">${icon('logout')}</button>
       </div>
       </div>
@@ -74,8 +77,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       dashboard, attendance, scanner, students, team, history, offline, enrollment: () => state.user.role === 'admin' ? globalThis.SafeTapRegistrations?.view() || '' : heading('', 'Registration', 'Administrator access required.') + '<a class="btn primary" href="/scanner.html">Open emergency scanner</a>'
     }[state.page]()}
       </div>
-      <footer class="footer-note"><details class="photo-credit"><summary>Photo credit</summary><p>Campus photo: <a href="https://commons.wikimedia.org/wiki/File:College_of_Engineering,_Architecture,_Fine_Arts_and_Computing_Sciences_Building.JPG">Kampfgruppe</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a> · resized and tinted</p></details>
-      </footer>
+
       </div>
       </main>
       <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
@@ -101,7 +103,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     return `<div class="metrics" aria-label="Evacuation totals">${items.map(([label, value, style]) => `<article class="metric ${style}"><div class="metric-top">${label}</div><strong>${value}</strong></article>`).join('')}</div>`;
   }
   function filteredPeople(people) {
-    return people.filter(p => (!state.filterBlock || p.blockId === state.filterBlock) && (!state.filterProgram || p.program === state.filterProgram) && (!state.filterStatus || (state.filterStatus === 'safe' ? p.safe : p.expected && !p.safe)) && (!state.search || `${p.name} ${p.studentNumber}`.toLowerCase().includes(state.search.toLowerCase())));
+    return SafeTapDirectory.sort(people, state.data.blocks).filter(p => (!state.filterBlock || p.blockId === state.filterBlock) && (!state.filterProgram || p.program === state.filterProgram) && (!state.filterStatus || (state.filterStatus === 'safe' ? p.safe : p.expected && !p.safe)) && (!state.search || `${p.name} ${p.studentNumber}`.toLowerCase().includes(state.search.toLowerCase())));
   }
   function dashboard() {
     const active = state.data.active;
@@ -116,7 +118,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     const openSessions = state.data.classes.filter(item => item.status === 'open').length;
     const readiness = `<div class="idle-readiness" aria-label="Attendance readiness"><div><strong>${state.data.students.filter(student => student.active).length}</strong><span>Active students</span></div><div><strong>${openSessions}</strong><span>${state.user.role === 'rep' ? 'My open sessions today' : 'Open sessions today'}</span></div><div><strong>${lastEvent ? esc(lastEvent.event.name) : 'None yet'}</strong><span>${lastEvent ? `Last event · ${fmt(lastEvent.event.startedAt)}` : 'Last event'}</span></div></div>`;
     const deviceStatus = state.user.role === 'rep' ? `<section class="device-summary"><div><strong>Student list on this phone</strong><small id="directory-updated">${state.pack?.userId === state.user.id ? `Downloaded ${fmt(state.pack.preparedAt)}` : 'Student list not downloaded'}</small><span id="offline-status">${offlineSummary()}</span></div>${btn('Offline records', 'navigate', 'small', 'data-page="offline"')}</section>` : '';
-    return heading('', 'Evacuation overview', '', btn('Refresh', 'refresh')) + `<section class="overview-board" aria-label="Evacuation status">` + eventStrip() + (active ? metrics(active) : readiness) + (active?.total === 0 ? '<p class="overview-note">No expected students. Other arrivals are counted separately.</p>' : '') + (active?.total > 0 ? `<div class="expected-progress"><span>${active.safe} of ${active.total} expected students arrived</span><progress value="${active.safe}" max="${active.total}" aria-label="Expected students who arrived"></progress></div>` : '') + `<p class="overview-updated">Updated: <strong>${fmt(state.data.serverTime)}</strong>${state.online ? '' : ' · Offline data'}</p>` + (active?.unaccounted > 0 ? `<div class="missing-shortcut">${btn('View missing students', 'show-missing', 'small')}</div>` : '') + `</section>` + deviceStatus + `
+    return heading('', 'Evacuation overview', '', (state.user.role === 'admin' ? btn('Manage sessions', 'manage-sessions', '', active ? 'disabled title="Available after evacuation ends"' : '') : '') + btn('Refresh', 'refresh')) + `<section class="overview-board" aria-label="Evacuation status">` + eventStrip() + (active ? metrics(active) : readiness) + (active?.total === 0 ? '<p class="overview-note">No expected students. Other arrivals are counted separately.</p>' : '') + (active?.total > 0 ? `<div class="expected-progress"><span>${active.safe} of ${active.total} expected students arrived</span><progress value="${active.safe}" max="${active.total}" aria-label="Expected students who arrived"></progress></div>` : '') + `<p class="overview-updated">Updated: <strong>${fmt(state.data.serverTime)}</strong>${state.online ? '' : ' · Offline data'}</p>` + (active?.unaccounted > 0 ? `<div class="missing-shortcut">${btn('View missing students', 'show-missing', 'small')}</div>` : '') + `</section>` + deviceStatus + `
       <div class="dashboard-grid ${active ? '' : 'no-event'}">
         <details class="card disclosure-card coverage-card" data-disclosure="coverage" ${state.panels?.coverage ? 'open' : ''}><summary><span class="section-title">${icon('attendance')}Block progress ${badge(`${coverage.length} blocks`)}</span><span class="disclosure-chevron">${icon('chevron')}</span></summary>
           <div class="card-body">${coverage.length ? coverage.map(block => {
@@ -148,7 +150,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </section>` : ''}`;
   }
   function roomPeople(roomId) {
-    if (state.data.active) return state.data.active.people.filter(p => p.roomId === roomId && p.expected);
+    if (state.data.active) return SafeTapDirectory.sort(state.data.active.people, state.data.blocks).filter(p => p.roomId === roomId && p.expected);
     const classes = state.data.classes.filter(c => c.roomId === roomId && c.status === 'open'),
       ids = new Set(state.data.attendance.filter(a => a.present && classes.some(c => c.id === a.classId)).map(a => a.studentId));
     return state.data.students.filter(s => s.active && ids.has(s.id)).map(s => ({
@@ -190,6 +192,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </div>`;
   }
   function peopleTable(people) {
+    people = SafeTapDirectory.sort(people, state.data.blocks);
     return people.length ? `
       <table class="people-table">
       <thead>
@@ -275,10 +278,10 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <h2 class="section-title">${icon('students')}Student directory
       </h2>${badge(state.data.students.length + ' registered')}
       </div>
-      <div class="filter-row"><input id="directory-search" placeholder="Search name or student number" aria-label="Search directory"><select id="directory-block" aria-label="Filter directory by block"><option value="">All blocks</option>${blockOptions(state.directoryBlock)}</select>
+      <div class="directory-blocks" role="group" aria-label="Student blocks">${btn('All blocks', 'directory-block', 'small', `data-id="" aria-pressed="${!state.directoryBlock}"`)}${state.data.blocks.map(block => btn(esc(block.program + ' ' + block.code) + ` · ${state.data.students.filter(s=>s.blockId===block.id).length}`, 'directory-block', 'small', `data-id="${esc(block.id)}" aria-pressed="${state.directoryBlock===block.id}"`)).join('')}</div><div class="filter-row"><input id="directory-search" placeholder="Search name or student number" aria-label="Search directory"><select id="directory-block" aria-label="Filter directory by block"><option value="">All blocks</option>${blockOptions(state.directoryBlock)}</select>
       </div>
       <div class="table-wrap">
-      <table>
+      <table class="directory-table">
       <thead>
       <tr><th>Student</th><th>Program / block</th><th>Status</th><th>Actions</th>
       </tr>
@@ -308,8 +311,8 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </section>`;
   }
   function directoryRows(query) {
-    return state.data.students.filter(s => (!state.directoryBlock || s.blockId === state.directoryBlock) && `${s.name} ${s.studentNumber}`.toLowerCase().includes(query.toLowerCase())).map(s => `
-      <tr><td><strong>${esc(s.name)}</strong><small>${esc(s.studentNumber)}</small></td><td>${esc(blockName(s.blockId))}</td><td>${s.active ? 'Active' : badge('Inactive', 'amber')}</td><td>
+    return SafeTapDirectory.sort(state.data.students, state.data.blocks).filter(s => (!state.directoryBlock || s.blockId === state.directoryBlock) && `${s.name} ${s.studentNumber}`.toLowerCase().includes(query.toLowerCase())).map((s, index, rows) => `
+      ${index === 0 || rows[index-1].blockId !== s.blockId ? `<tr class="directory-group"><th colspan="4">${esc(blockName(s.blockId))} <span class="muted">· ${rows.filter(row => row.blockId === s.blockId).length} students</span></th></tr>` : ''}<tr><td><strong>${esc(s.name)}</strong><small>${esc(s.studentNumber)}</small></td><td>${esc(blockName(s.blockId))}</td><td>${s.active ? 'Active' : badge('Inactive', 'amber')}</td><td>
       <div class="actions">${btn('Edit', 'edit-student', 'small quiet', `data-id="${s.id}"`)}${btn('QR card', 'student-qr', 'small quiet', `data-id="${s.id}"`)}
       </div></td>
       </tr>`).join('');
@@ -320,11 +323,11 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="table-wrap">
       <table>
       <thead>
-      <tr><th>Representative</th><th>Assigned blocks</th><th>Status</th><th></th>
+      <tr><th>Representative</th><th>School email</th><th>Assigned blocks</th><th>Status</th><th></th>
       </tr>
       </thead>
-      <tbody>${state.data.reps.map(u => `
-      <tr><td><strong>${esc(u.name)}</strong><small>${esc(u.username)}</small></td><td>${esc(u.blockIds.map(blockName).join(', '))}</td><td>${badge(u.active ? 'Active' : 'Disabled', u.active ? 'green' : '')}</td><td>${btn('Edit access', 'edit-rep', 'small', `data-id="${u.id}"`)}</td>
+      <tbody>${SafeTapDirectory.sort(state.data.reps).map(u => `
+      <tr><td><strong>${esc(u.name)}</strong><small>${esc(u.username)}</small></td><td>${esc(u.email || 'Not linked')}</td><td>${esc(u.blockIds.map(blockName).join(', '))}</td><td>${badge(u.active ? 'Active' : 'Disabled', u.active ? 'green' : '')}</td><td>${btn('Edit access', 'edit-rep', 'small', `data-id="${u.id}"`)}</td>
       </tr>`).join('')}
       </tbody>
       </table>

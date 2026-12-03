@@ -9,7 +9,15 @@ module.exports = function mountDirectoryRoutes({mutation}) {
     domain.admin(user);
     domain.need(Array.isArray(req.body.rows) && req.body.rows.length > 0 && req.body.rows.length <= 1000, 'Import 1–1000 records.');
     return {
-      count: req.body.rows.map(row => domain.saveStudent(db, user, row)).length
+      count: req.body.rows.map((row, index) => {
+        domain.need(row && typeof row === 'object' && !Array.isArray(row), `CSV row ${index + 2} must be a student record.`);
+        try {
+          return domain.saveStudent(db, user, row);
+        } catch (error) {
+          if (error.status) error.message = `CSV row ${index + 2}: ${error.message}`;
+          throw error;
+        }
+      }).length
     };
   });
   mutation('/api/students/:id/rotate-qr', (db, user, req) => {

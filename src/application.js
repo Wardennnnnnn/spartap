@@ -77,8 +77,11 @@ function createApplication(store, {
       next();
     } catch (error) { next(error); }
   });
-  app.get('/api/state', (req, res) => {
+  app.get('/api/state', async (req, res) => {
     const snapshot = domain.snapshot(req.db, req.user);
+    const links = await app.locals.schoolAuthRepository.readLinks();
+    const emails = new Map(Object.entries(links).map(([email, link]) => [link.userId, email]));
+    for (const account of [snapshot.user, ...snapshot.reps]) account.email = emails.get(account.id) || null;
     if (req.query.directoryVersion === snapshot.directoryVersion) {
       delete snapshot.students;
       delete snapshot.blocks;

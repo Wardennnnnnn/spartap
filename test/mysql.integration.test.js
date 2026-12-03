@@ -126,6 +126,14 @@ test('real MySQL: 2,840 students, concurrent batches, scoped reads and rollback'
     const provisionedEmail = 'integration-rep@g.batstate-u.edu.ph';
     assert.equal((await provision(provisionedEmail)).status, 200);
     assert.equal((await store.findUser('username', provisionedEmail)).role, 'rep');
+    const linkedState = await request(app.app, {path:'/api/state', headers:adminHeaders});
+    assert.equal(JSON.parse(linkedState.body).reps.find(rep => rep.username === provisionedEmail).email, provisionedEmail);
+    const phone = cookieHeader.map(value => value.split(';')[0]).find(value => value.startsWith('spartap_scanner='));
+    const deviceList = () => request(app.app, {path:'/api/scanner/devices', headers:adminHeaders});
+    assert.equal(JSON.parse((await deviceList()).body).devices.find(device => device.userId === operator.id).status, 'active');
+    await pool.execute('UPDATE scanner_devices SET expiresAt=? WHERE userId=?', [Date.now()-1, operator.id]);
+    assert.equal(JSON.parse((await deviceList()).body).devices.find(device => device.userId === operator.id).status, 'expired');
+    assert.equal((await request(app.app, {path:'/api/scanner', headers:{cookie:phone}})).status, 401);
     const authRows = await pool.execute('SELECT data FROM school_auth_state WHERE id=1');
     assert.equal((typeof authRows[0][0].data === 'string' ? JSON.parse(authRows[0][0].data) : authRows[0][0].data).links[provisionedEmail].userId, (await store.findUser('username', provisionedEmail)).id);
     await pool.query("CREATE TRIGGER integration_reject_auth_state BEFORE UPDATE ON school_auth_state FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='forced rollback'");

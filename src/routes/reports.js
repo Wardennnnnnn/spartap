@@ -1,6 +1,7 @@
 'use strict';
 
 const domain = require('../domain');
+const studentOrder = require('../../public/js/student-directory');
 const csv = value => '"' + String(value ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
 
 module.exports = function mountReportRoutes({app}) {
@@ -8,7 +9,7 @@ module.exports = function mountReportRoutes({app}) {
   app.get('/api/events/:id/export', (req, res) => {
     domain.admin(req.user);
     const report = domain.eventSummary(req.db, req.params.id);
-    const rows = [['Event', 'Student number', 'Name', 'Program/block', 'Term', 'Last recorded room', 'Baseline', 'Status'], ...report.people.map(p => [report.event.name, p.studentNumber, p.name, p.blockLabel, p.term, p.roomName || 'Unknown', p.expected ? 'Expected' : 'Additional', p.safe ? 'Accounted' : 'Unaccounted'])];
+    const rows = [['Event', 'Student number', 'Name', 'Program/block', 'Term', 'Last recorded room', 'Baseline', 'Status'], ...studentOrder.sort(report.people, req.db.blocks).map(p => [report.event.name, p.studentNumber, p.name, p.blockLabel, p.term, p.roomName || 'Unknown', p.expected ? 'Expected' : 'Additional', p.safe ? 'Accounted' : 'Unaccounted'])];
     res.type('text/csv').attachment(`spartap-${report.event.id}.csv`).send('\uFEFF' + rows.map(row => row.map(csv).join(',')).join('\r\n'));
   });
   app.get('/api/students/:id/qr', async (req, res, next) => {

@@ -923,3 +923,48 @@ test('building chooser keeps separate buildings and never reuses CICS rooms for 
   assert(html.includes('class="room-svg"'));
   assert(html.includes('Original floor plan'));
 });
+
+test('CSV preserves escaped quotes, multiline names, BOM, and Windows or Mac line endings', async () => {
+  const e = await ready();
+  e.context.csvSource = '\uFEFFstudentNumber,name,blockId,nfcUid\r\nID-1,"Doe, ""Jamie""\nSantos",,04AABBCC\r\nID-2,Second student,,\r';
+  const rows = e.run('parseCsv(csvSource)');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].name, 'Doe, "Jamie"\nSantos');
+  assert.equal(rows[0].nfcUid, '04AABBCC');
+  assert.equal(rows[1].studentNumber, 'ID-2');
+  e.context.csvSource = 'studentNumber,name\rID-3,Mac line ending\r';
+  assert.equal(e.run('parseCsv(csvSource)[0].name'), 'Mac line ending');
+});
+
+test('CSV rejects ambiguous headers, malformed quoting, empty files, and oversized imports', async () => {
+  const e = await ready();
+  for (const source of [
+    'studentNumber,name,name\nID-1,First,Second',
+    'studentNumber,name,id\nID-1,First,existing-id',
+    'studentNumber,name\nID-1,Ja"mie"',
+    'studentNumber,name\nID-1,"Jamie"extra',
+    'studentNumber,name\nID-1,"Jamie',
+    'studentNumber,name\n',
+    'studentNumber,name\n' + Array.from({length:1001}, (_, i) => `ID-${i},Student ${i}`).join('\n')
+  ]) {
+    e.context.csvSource = source;
+    assert.throws(() => e.run('parseCsv(csvSource)'), /CSV|Import/);
+  }
+});
+
+test('upload shows its running state before waiting for authentication and clears it on failure', async () => {
+  const e = await ready();
+  e.context.studentId = e.db.students[0].id;
+  await e.run('record({method:"manual",studentId,confirmed:true})');
+  const button = {disabled:false};
+  e.context.document.querySelectorAll = selector => selector === '[data-action="sync"]' ? [button] : [];
+  const authentication = Promise.withResolvers();
+  const originalFetch = e.context.fetch;
+  e.context.fetch = (url, options) => url.endsWith('/me') ? authentication.promise : originalFetch(url, options);
+  const uploading = e.run('syncQueue()');
+  assert.equal(button.disabled, true);
+  authentication.reject(new Error('Connection interrupted'));
+  await assert.rejects(uploading, /Connection failed/);
+  assert.equal(button.disabled, false);
+  assert.equal(e.idb.rows.get('queue').length, 1);
+});

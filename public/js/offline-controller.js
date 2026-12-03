@@ -73,6 +73,8 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
   async function syncQueue() {
     if (syncQueue.running || !state.user || !navigator.onLine) return;
     syncQueue.running = true;
+    ui.updateQueueUI();
+    updateConnectionUI();
     clearTimeout(uploadTimer);
     uploadTimer = null;
     const ownerId = state.user.id;

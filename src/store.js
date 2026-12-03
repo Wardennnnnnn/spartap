@@ -200,9 +200,21 @@ async function ensureAuthEpoch(pool) {
   try { await pool.query("ALTER TABLE users ADD COLUMN authEpoch VARCHAR(40) DEFAULT ''"); }
   catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error; }
 }
+async function ensureDeviceLifecycle(pool) {
+  await pool.query(deviceMigration);
+  const [columns] = await pool.query('SHOW COLUMNS FROM scanner_devices');
+  for (const field of ['lastSeen', 'expiresAt']) {
+    if (columns.some(column => column.Field === field)) continue;
+    try { await pool.query(`ALTER TABLE scanner_devices ADD COLUMN ${field} BIGINT DEFAULT NULL`); }
+    catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error; }
+  }
+  // Older registrations have no issuance timestamp. Their original browser cookies still expire normally.
+  await pool.execute('UPDATE scanner_devices SET expiresAt=? WHERE expiresAt IS NULL', [Date.now() + 365 * 86400000]);
+}
 async function migrate(pool) {
-  for (const sql of [...migrations, sessionMigration, deviceMigration]) await pool.query(sql);
+  for (const sql of [...migrations, sessionMigration]) await pool.query(sql);
   await ensureAuthEpoch(pool);
+  await ensureDeviceLifecycle(pool);
 }
 async function initialize() {
   const pool = await mysqlPool();
@@ -243,7 +255,7 @@ async function createStore({
   try {
     await pool.query('SELECT id FROM app_lock LIMIT 1');
     await ensureAuthEpoch(pool);
-    await pool.query(deviceMigration);
+    await ensureDeviceLifecycle(pool);
     try {
       await pool.query('SELECT tokenHash FROM app_sessions LIMIT 0');
     } catch (error) {

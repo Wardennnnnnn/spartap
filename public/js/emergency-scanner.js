@@ -92,7 +92,7 @@ function controls() {
   $('sign-in').hidden = Boolean(session?.user);
   $('register').hidden = !session?.user || access?.userId === session.user.id;
   $('register').disabled = managing || checking;
-  $('revoke').hidden = !session?.user || access?.userId !== session.user.id;
+  $('revoke').hidden = !access;
   $('revoke').disabled = managing || checking;
   $('setup-note').textContent = access
     ? session?.user && access.userId !== session.user.id
@@ -150,6 +150,13 @@ async function manage(action) {
   if (managing) return;
   managing = true; controls();
   try {
+    if (action === 'revoke' && access) {
+      await stop();
+      await api('/api/scanner/disconnect', {}, access.csrf);
+      access = null;
+      await refresh();
+      return;
+    }
     session = await api('/api/session');
     if (!session.user) throw Error('Sign in first, then return to Scanner setup.');
     await stop();

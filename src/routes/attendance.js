@@ -11,6 +11,17 @@ function scanBatch(req) {
 
 module.exports = function mountAttendanceRoutes({mutation}) {
   mutation('/api/classes', (db, user, req) => domain.openClass(db, user, req.body));
+  mutation('/api/classes/archive', (db, user, req) => {
+    domain.admin(user);
+    domain.need(!db.events.some(event => event.status === 'active'), 'End the evacuation before archiving sessions.');
+    const ids = req.body.ids;
+    domain.need(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every(id => typeof id === 'string'), 'Select up to 500 closed sessions.');
+    const rows = [...new Set(ids)].map(id => domain.byId(db.classes, id, 'Class session'));
+    domain.need(rows.every(row => row.status === 'closed'), 'Only closed sessions can be archived.');
+    for (const row of rows) row.status = 'archived';
+    domain.audit(db, user, 'classes.archived', rows.map(row => row.id).join(', '));
+    return {archived: rows.length};
+  });
   mutation('/api/classes/:id', (db, user, req) => domain.updateClass(db, user, req.params.id, req.body));
   mutation('/api/events', (db, user, req) => domain.startEvent(db, user, req.body));
   mutation('/api/events/:id/close', (db, user, req) => {

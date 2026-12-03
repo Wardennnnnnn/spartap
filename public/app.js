@@ -119,6 +119,8 @@ function updateConnectionUI() {
   }
   for (const button of document.querySelectorAll?.('[data-action="sync"]') || []) {
     button.disabled = !navigator.onLine || !state.queue.length || Boolean(syncQueue.running);
+    button.textContent = syncQueue.running ? 'Uploading…' : 'Upload records';
+    button.setAttribute?.('aria-busy', String(Boolean(syncQueue.running)));
   }
   const count = $('#queue-count');
   if (count) count.innerHTML = badge(state.queue.length + ' pending', state.queue.length ? 'amber' : '');
@@ -305,6 +307,7 @@ async function refresh(renderPage = true) {
     const next = await api('/state' + (knownVersion ? '?directoryVersion=' + encodeURIComponent(knownVersion) : ''));
     if (generation !== sessionGeneration) return;
     state.data = {...next, students: next.students || state.data?.students, blocks: next.blocks || state.data?.blocks};
+    state.data.students = SafeTapDirectory.sort(state.data.students, state.data.blocks);
     state.user = state.data.user;
     await localSet('session', {
       user: state.user,
@@ -370,7 +373,7 @@ function showResult(message, kind = '', name = '') {
   if (target) target.innerHTML = `<div class="scan-result ${kind}">${name ? `<strong>${esc(name)}</strong>` : ''}<span>${esc(message)}</span></div>`;else toast(message);
 }
 function matching(query) {
-  return SafeTapDirectory.search(offlineController.students(), query);
+  return SafeTapDirectory.search(offlineController.students(), query, state.data?.blocks || state.pack?.blocks || []);
 }
 function candidates(rows, method = 'manual') {
   const target = $('#candidates');
@@ -443,7 +446,7 @@ async function action(el) {
   }
   if (a === 'close-modal') return $('#modal').close();
   if (a === 'more') {
-    return modal('More options', '', `<nav class="more-nav" aria-label="More pages">${visibleNav().filter(([page]) => !['dashboard', 'attendance', 'enrollment'].includes(page)).map(([page, symbol, label]) => btn(icon(symbol) + label, 'navigate', '', `data-page="${page}"`)).join('')}<a class="btn" href="/scanner.html">${icon('scan')}Scanner setup</a></nav><div class="more-account"><strong>${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${btn(icon('logout') + 'Sign out', 'logout', '')}</div>`);
+    return modal('More options', '', `<nav class="more-nav" aria-label="More pages">${visibleNav().filter(([page]) => !['dashboard', 'attendance', 'enrollment'].includes(page)).map(([page, symbol, label]) => btn(icon(symbol) + label, 'navigate', '', `data-page="${page}"`)).join('')}${btn(icon('scan') + 'Scanner access', 'scanner-access')}</nav><div class="more-account"><strong>${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${state.user.email ? `<small>${esc(state.user.email)}</small>` : ''}${btn(icon('logout') + 'Sign out', 'logout', '')}</div>`);
   }
   if (a === 'navigate') {
     await stopReaders();
@@ -494,6 +497,29 @@ async function action(el) {
     await stopReaders();
     state.method = el.dataset.method;
     return render();
+  }
+  if (a === 'directory-block') {
+    state.directoryBlock = id || '';
+    const query = $('#directory-search')?.value || '';
+    render();
+    $('#directory-search').value = query;
+    $('#directory-body').innerHTML = directoryRows(query);
+    return;
+  }
+  if (a === 'scanner-access') {
+    const status = await api('/scanner/status');
+    return modal('Scanner access', '', `<p>${esc(({active:'Active',inactive:'Inactive',expired:'Expired',unregistered:'Not registered'})[status.status] || 'Not registered')}${status.expiresAt ? ' · Expires ' + fmt(status.expiresAt) : ''}</p><div class="actions"><a class="btn" href="/scanner.html">Open scanner</a>${status.status !== 'unregistered' ? btn('Disconnect scanner', 'disconnect-scanner', 'danger') : ''}</div>`);
+  }
+  if (a === 'disconnect-scanner') {
+    await api('/scanner/revoke', {});
+    $('#modal').close();
+    toast('Scanner disconnected.');
+    return;
+  }
+  if (a === 'manage-sessions') {
+    if (state.user.role !== 'admin') return;
+    const sessions = state.data.closedSessions || [];
+    return formModal('Manage sessions', 'Archive closed sessions. Attendance history is retained.', 'archive-sessions', sessions.length ? sessions.map(session => `<label class="checkbox-label"><input type="checkbox" name="ids" value="${esc(session.id)}">${esc(blockName(session.blockId))} · ${esc(session.date)} · ${esc(roomName(session.roomId))}</label>`).join('') : empty('No closed sessions', ''));
   }
   if (a === 'refresh') return refresh();
   if (a === 'start-event' || a === 'start-emergency') {
@@ -566,31 +592,41 @@ async function action(el) {
 }
 function parseCsv(source) {
   const rows = [];
-  let row = [],
-    value = '',
-    quoted = false;
+  let row = [], value = '', quoted = false, closedQuote = false;
+  const finishField = () => { row.push(value.trim()); value = ''; closedQuote = false; };
+  const finishRow = () => {
+    finishField();
+    if (row.some(Boolean)) rows.push(row);
+    row = [];
+  };
+  source = String(source).replace(/^\uFEFF/, '');
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
-    if (ch === '"') {
-      if (quoted && source[i + 1] === '"') {
-        value += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (ch === ',' && !quoted) {
-      row.push(value.trim());
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { value += '"'; i++; }
+      else if (ch === '"') { quoted = false; closedQuote = true; }
+      else value += ch;
+    } else if (ch === ',') finishField();
+    else if (ch === '\n' || ch === '\r') {
+      finishRow();
+      if (ch === '\r' && source[i + 1] === '\n') i++;
+    } else if (ch === '"') {
+      if (value.trim() || closedQuote) throw new Error('CSV has an unexpected quote. Put quotes around the entire field.');
       value = '';
-    } else if (ch === '\n' && !quoted) {
-      row.push(value.trim());
-      if (row.some(Boolean)) rows.push(row);
-      row = [];
-      value = '';
-    } else if (ch !== '\r' || quoted) value += ch;
+      quoted = true;
+    } else {
+      if (closedQuote && ch.trim()) throw new Error('CSV has text after a closing quote.');
+      value += ch;
+    }
   }
   if (quoted) throw new Error('CSV has an unclosed quoted field.');
-  row.push(value.trim());
-  if (row.some(Boolean)) rows.push(row);
-  const header = (rows.shift() || []).map(h => h.replace(/^\uFEFF/, ''));
+  finishRow();
+  const header = rows.shift() || [];
   if (!header.includes('studentNumber') || !header.includes('name')) throw new Error('CSV must include studentNumber and name headers.');
+  if (new Set(header).size !== header.length) throw new Error('CSV headers must not repeat.');
+  const allowed = ['studentNumber', 'name', 'blockId', 'nfcUid'];
+  if (header.some(h => !allowed.includes(h))) throw new Error('CSV columns must be studentNumber, name, blockId, or nfcUid.');
+  if (!rows.length || rows.length > 1000) throw new Error('Import 1–1000 records.');
   return rows.map((values, index) => {
     if (values.length !== header.length) throw new Error(`CSV row ${index + 2} has the wrong number of columns.`);
     return Object.fromEntries(header.map((h, i) => [h, values[i]]));
@@ -639,6 +675,14 @@ async function submit(form) {
     await updateQueue(rows => rows.filter(row => row.submissionId !== body.id));
     $('#modal').close();
     return render();
+  }
+  if (type === 'archive-sessions') {
+    const ids = f.getAll('ids');
+    if (!ids.length) throw Error('Select a session to archive.');
+    await api('/classes/archive', {ids});
+    $('#modal').close();
+    await refresh();
+    return;
   }
   let route;
   if (type === 'event') route = '/events';

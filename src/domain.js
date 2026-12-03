@@ -440,7 +440,7 @@ function eventSummary(db, eventId, user) {
 }
 function snapshot(db, user) {
   const active = db.events.find(e => e.status === 'active');
-  const classes = db.classes.filter(c => c.date === day() && (user.role === 'admin' || user.blockIds.includes(c.blockId)));
+  const classes = db.classes.filter(c => c.date === day() && c.status !== 'archived' && (user.role === 'admin' || user.blockIds.includes(c.blockId)));
   const classIds = new Set(classes.map(c => c.id));
   const activeSummary = active ? eventSummary(db, active.id, user) : null;
   return {
@@ -452,6 +452,7 @@ function snapshot(db, user) {
       qrToken,
       ...s
     }) => s),
+    closedSessions: user.role === 'admin' ? db.classes.filter(c => c.status === 'closed') : [],
     classes: classes.map(c => {
       if (user.role === 'admin') return c;
       const {userId, ...visible} = c;
