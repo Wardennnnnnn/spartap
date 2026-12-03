@@ -399,7 +399,8 @@ dialog > p { font-size: .8125rem; color: var(--muted); margin-bottom: 24px; }
   .page-heading { flex-wrap: wrap; flex-direction: row; align-items: center; margin-bottom: 16px; gap: 12px; }
   .page-heading p { font-size: .8125rem; }
   .page-heading .actions { width: auto; max-width: 100%; }
-  .mobile-nav { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: white; border-top: 1px solid #ddd1d3; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .mobile-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: white; border-top: 1px solid #ddd1d3; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .mobile-nav.rep-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mobile-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 52px; border: 0; border-radius: 7px; color: #75545a; background: white; font-size: .6875rem; font-weight: 600; }
   .mobile-nav button[aria-current=page] { background: transparent; color: #992437; box-shadow: inset 0 2px #ad283e; }
   .mobile-nav .icon { width: 22px; height: 22px; }

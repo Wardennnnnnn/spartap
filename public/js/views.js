@@ -83,7 +83,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
 
       </div>
       </main>
-      <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).filter(([id]) => state.user.role === 'admin' || id !== 'enrollment').map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
+      <nav class="mobile-nav ${state.user.role === 'admin' ? 'admin-nav' : 'rep-nav'}" aria-label="Phone navigation">${APP_NAV.slice(0, 3).filter(([id]) => state.user.role === 'admin' || id !== 'enrollment').map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
       </nav>
       </div>`;
     if (hasBuildingData && state.page === 'enrollment' && state.user.role === 'admin') globalThis.SafeTapRegistrations?.mount(state);
@@ -120,8 +120,14 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     const lastEvent = state.data.history.find(item => item.event.status !== 'active');
     const openSessions = state.data.classes.filter(item => item.status === 'open').length;
     const unverifiedBlocks = active ? coverage.filter(block => !block.session).length : 0;
-    const readiness = `<div class="idle-readiness" aria-label="Attendance readiness"><div><strong>${state.data.students.filter(student => student.active).length}</strong><span>Active students</span></div><div><strong>${openSessions}</strong><span>${state.user.role === 'rep' ? 'My open sessions today' : 'Open sessions today'}</span></div><div><strong>${lastEvent ? esc(lastEvent.event.name) : 'None yet'}</strong><span>${lastEvent ? `Last event · ${fmt(lastEvent.event.startedAt)}` : 'Last event'}</span></div></div>`;
-    const deviceStatus = state.user.role === 'rep' ? `<section class="device-summary"><div><strong>Student list on this phone</strong><small id="directory-updated">${state.pack?.userId === state.user.id ? `Downloaded ${fmt(state.pack.preparedAt)}` : 'Student list not downloaded'}</small><span id="offline-status">${offlineSummary()}</span></div>${btn('Offline records', 'navigate', 'small', 'data-page="offline"')}</section>` : '';
+    const isRep = state.user.role === 'rep';
+    const readinessItems = [
+      [state.data.students.filter(student => student.active).length, 'Active students'],
+      [openSessions, isRep ? 'My open sessions today' : 'Open sessions today']
+    ];
+    if (!isRep) readinessItems.push([lastEvent ? esc(lastEvent.event.name) : 'None yet', lastEvent ? `Last event · ${fmt(lastEvent.event.startedAt)}` : 'Last event']);
+    const readiness = `<div class="idle-readiness${isRep ? ' rep-readiness' : ''}" aria-label="Attendance readiness">${readinessItems.map(([value, label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>`;
+    const deviceStatus = isRep ? `<section class="device-summary"><div><strong>Student list</strong><small id="directory-updated">${directoryStatus()}</small><span id="offline-status">${offlineSummary()}</span></div>${btn('Offline records', 'navigate', 'small', 'data-page="offline"')}</section>` : '';
     return heading('', 'Evacuation overview', '', (state.user.role === 'admin' ? btn('Manage sessions', 'manage-sessions', '', active ? 'disabled title="Available after evacuation ends"' : '') : '') + btn('Refresh', 'refresh')) + `<section class="overview-board" aria-label="Evacuation status">` + eventStrip() + (active ? metrics(active) : readiness) + (active?.total === 0 ? '<p class="overview-note">No expected students in this event.</p>' : '') + (active?.total > 0 ? `<div class="expected-progress"><span>${active.safe} of ${active.total} expected students checked in</span><progress value="${active.safe}" max="${active.total}" aria-label="Expected students checked in"></progress></div>` : '') + (active && unverifiedBlocks ? `<p class="overview-note">${unverifiedBlocks} block${unverifiedBlocks === 1 ? ' has' : 's have'} no class attendance.</p>` : '') + `<p class="overview-updated">Updated: <strong>${fmt(state.data.serverTime)}</strong>${state.online ? '' : ' · Offline data'}</p>` + (active?.unaccounted > 0 ? `<div class="missing-shortcut">${btn('View not checked in', 'show-missing', 'small')}</div>` : '') + `</section>` + deviceStatus + `
       <div class="dashboard-grid ${active ? '' : 'no-event'}">
         <details class="card disclosure-card coverage-card" data-disclosure="coverage" ${state.panels?.coverage ? 'open' : ''}><summary><span class="section-title">${icon('attendance')}Block progress ${badge(`${coverage.length} blocks`)}</span><span class="disclosure-chevron">${icon('chevron')}</span></summary>

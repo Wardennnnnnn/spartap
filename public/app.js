@@ -130,7 +130,7 @@ function updateConnectionUI() {
   const summary = $('#offline-status');
   if (summary) summary.innerHTML = offlineSummary();
   const updated = $('#directory-updated');
-  if (updated) updated.textContent = state.pack && state.pack.userId === state.user?.id ? `Downloaded ${fmt(state.pack.preparedAt)}` : 'Student list not downloaded';
+  if (updated) updated.textContent = directoryStatus();
   const note = $('#connection-note');
   if (note) note.innerHTML = connectionNotice();
   if (state.queue.some(record => record.error)) {
@@ -387,24 +387,41 @@ function connectionNotice() {
   return `<div class="notice connection-notice">Offline · ${state.queue.length} pending</div>`;
 }
 function offlineSummary() {
-  const saved = Boolean(state.user && state.pack?.userId === state.user.id);
-  const eventReady = saved && Boolean(state.pack.event) && state.pack.event.id === offlineController.event()?.id;
+  const saved = Boolean(state.user && state.pack?.userId === state.user.id && (state.pack.buildingId || 'cics') === (state.building || 'cics'));
+  const activeEvent = offlineController.event();
+  const eventReady = saved && Boolean(activeEvent) && state.pack.event?.id === activeEvent.id;
   let label = 'Downloading student list';
   const ready = eventReady && state.offlineAssets && !state.offlineError;
+  const currentList = directoryIsCurrent();
+  let status = 'pending';
   if (state.offlineError) label = 'Offline setup needs attention';
-  else if (ready) label = 'Ready offline';
-  else if (saved) label = eventReady ? 'Preparing offline app' : 'Event download needed';
-  return `<span class="readiness-label ${ready ? 'ready' : 'pending'}">${icon(ready ? 'check' : 'clock')}${label}</span>`;
+  else if (ready) { label = 'Ready offline'; status = 'ready'; }
+  else if (!activeEvent && currentList) { label = 'Student list up to date'; status = 'ready'; }
+  else if (!activeEvent && saved) { label = 'Student list update needed'; }
+  else if (saved) label = eventReady ? 'Preparing scanner' : 'Event update needed';
+  return `<span class="readiness-label ${status}">${icon(status === 'ready' ? 'check' : 'clock')}${label}</span>`;
+}
+function directoryIsCurrent() {
+  if (!state.user || state.pack?.userId !== state.user.id || (state.pack.buildingId || 'cics') !== (state.building || 'cics')) return false;
+  const currentVersion = state.data?.offlineDirectoryVersion || state.data?.directoryVersion;
+  return Boolean(currentVersion && state.pack.version === currentVersion);
+}
+function directoryStatus() {
+  if (!state.user || state.pack?.userId !== state.user.id || (state.pack.buildingId || 'cics') !== (state.building || 'cics')) return 'Student list not downloaded';
+  const count = state.pack.students?.length || 0;
+  if (directoryIsCurrent()) return `${count} students · Up to date · ${fmt(state.pack.preparedAt)}`;
+  return `${count} students · Update needed`;
 }
 function offlineReadiness() {
-  const saved = Boolean(state.user && state.pack?.userId === state.user.id);
+  const saved = Boolean(state.user && state.pack?.userId === state.user.id && (state.pack.buildingId || 'cics') === (state.building || 'cics'));
   const eventReady = saved && Boolean(state.pack.event) && state.pack.event.id === offlineController.event()?.id;
   const row = (label, ready) => `<li>${icon(ready ? 'check' : 'clock')}<span>${label}</span></li>`;
-  const directory = saved ? `${state.pack.students.length} students saved` : 'Student list not downloaded';
-  const event = eventReady ? 'Event saved' : 'Download an active event';
+  const directory = saved ? `${state.pack.students.length} students · ${directoryIsCurrent() ? 'Up to date' : 'Update needed'}` : 'Student list not downloaded';
+  const activeEvent = offlineController.event();
+  const event = eventReady ? 'Event saved' : activeEvent ? 'Update event' : 'No active event';
   const assets = state.offlineAssets ? 'Scanner ready offline' : 'Preparing scanner';
   const error = state.offlineError ? `<p class="error-text">${esc(state.offlineError)}</p>${btn('Retry setup', 'prepare', '', state.online ? '' : 'disabled')}` : '';
-  return `<ul class="readiness-status">${row(directory, saved)}${row(event, eventReady)}${row(assets, state.offlineAssets)}</ul>${error}`;
+  return `<ul class="readiness-status">${row(directory, directoryIsCurrent())}${row(event, eventReady || !activeEvent)}${row(assets, state.offlineAssets)}</ul>${error}`;
 }
 function studentForm(id) {
   const s = id ? state.data.students.find(s => s.id === id) : {};
