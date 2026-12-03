@@ -13,6 +13,8 @@ test('registration links cards after review, shows linked email and device statu
  await page.locator('button[data-page="enrollment"]:visible').click();
  await expect(page.locator('#registration-students tr').first()).toBeVisible();
  await expect(page.locator('#refresh-devices')).toBeVisible();
+ expect((await page.locator('#registration-search').boundingBox()).height).toBeLessThanOrEqual(52);
+ await expect(page.locator('#registration-status')).toBeHidden();
  await page.locator('[data-action="edit-student"]').first().click();
  await page.locator('#enroll-nfc').click();
  await expect(page.locator('[name="nfcUid"]')).toHaveValue('04ACCE55');

@@ -1,7 +1,7 @@
 'use strict';
 
-const VERSION = 'safetap-shell-v53-oauth-retry';
-const BUILD = '53-oauth-retry';
+const VERSION = 'safetap-shell-v54-registration-spacing';
+const BUILD = '54-registration-spacing';
 const SCRIPTS = [
   '/theme.js', '/app.js', '/js/device-store.js', '/js/assets.js',
   '/js/registrations.js', '/js/student-directory.js', '/js/scanners.js', '/js/offline-controller.js', '/js/views.js'
