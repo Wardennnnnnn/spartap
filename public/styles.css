@@ -764,7 +764,7 @@ button:disabled { opacity: 1; background: var(--surface-soft); color: var(--mute
   color: #fff;
   font-weight: 700;
 }
-.login-box .primary:hover, :root[data-theme=dark] .login-box .primary:hover { background: #94172a; border-color: #94172a; }
+.login-box .primary:hover, :root[data-theme=dark] .login-box .primary:hover { color: #fff; background: #94172a; border-color: #94172a; }
 .login-box .primary:disabled { opacity: .65; cursor: wait; }
 .login-box .login-foot { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); line-height: 1.7; }
 .login-page ::selection { color: #fff; background: #a31c30; }

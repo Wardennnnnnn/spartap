@@ -7,26 +7,26 @@
   <title>School sign-in · SparTap</title>
   <link rel="icon" href="/assets/spartap-icon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/fonts/OpenSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/fonts.css?v=56-logic-hardening">
-  <link rel="stylesheet" href="/styles.css?v=56-logic-hardening">
-  <script src="/theme.js?v=56-logic-hardening"></script>
+  <link rel="stylesheet" href="/fonts.css?v=57-copy-clarity">
+  <link rel="stylesheet" href="/styles.css?v=57-copy-clarity">
+  <script src="/theme.js?v=57-copy-clarity"></script>
 </head>
 <body>
   <main class="login-page">
-    <section class="login-story" aria-label="SparTap attendance and student safety">
+    <section class="login-story" aria-label="SparTap evacuation check-ins">
       <div class="login-brand-row">
         <a class="brand" href="/"><img src="/assets/spartap-icon.svg" alt="" width="40" height="40">SparTap</a>
         <button type="button" class="btn theme-toggle" id="theme" aria-label="Switch appearance"><span class="theme-label">Switch appearance</span></button>
       </div>
       <div class="login-message">
-        <h1>Know who’s here.<br>Know who’s safe.</h1>
-        <p>Attendance and evacuation tracking.</p>
+        <h1>Track evacuation check-ins.</h1>
+        <p>Record student check-ins.</p>
       </div>
     </section>
     <section class="login-panel" aria-labelledby="login-title">
       <div class="login-box school-login-box">
         <h2 id="login-title">School email sign-in</h2>
-        <p id="intro">Use your linked school email.</p>
+        <p id="intro">Sign in with your linked school email.</p>
         <div id="google-option" hidden>
           <a class="btn auth-alternative" id="google" href="/api/auth/google/start">Continue with Google</a>
           <div class="auth-divider"><span>or</span></div>
@@ -47,12 +47,12 @@
           <button class="btn primary" id="verify">Sign in</button>
           <div class="auth-code-actions"><button type="button" class="btn" id="resend">Resend code</button><button type="button" class="btn" id="change-email">Change email</button></div>
         </form>
-        <p id="status" class="auth-status" role="status" aria-live="polite">Checking sign-in options…</p>
+        <p id="status" class="auth-status" role="status" aria-live="polite">Loading sign-in…</p>
         <a id="reset-link" class="auth-reset-link" href="/school-login.html?reset=1">Forgot password?</a>
         <p class="login-foot"><a href="/">Password sign-in</a></p>
       </div>
     </section>
   </main>
-  <script src="/js/school-login.js?v=56-logic-hardening"></script>
+  <script src="/js/school-login.js?v=57-copy-clarity"></script>
 </body>
 </html>

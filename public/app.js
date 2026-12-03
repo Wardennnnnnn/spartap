@@ -383,7 +383,7 @@ function candidates(rows, method = 'manual') {
 }
 function connectionNotice() {
   if (state.online || !state.user || !state.data) return '';
-  return `<div class="notice connection-notice">Offline · ${state.queue.length} pending · Updated ${fmt(state.data.serverTime)}</div>`;
+  return `<div class="notice connection-notice">Offline · ${state.queue.length} pending</div>`;
 }
 function offlineSummary() {
   const saved = Boolean(state.user && state.pack?.userId === state.user.id);
@@ -399,9 +399,9 @@ function offlineReadiness() {
   const saved = Boolean(state.user && state.pack?.userId === state.user.id);
   const eventReady = saved && Boolean(state.pack.event) && state.pack.event.id === offlineController.event()?.id;
   const row = (label, ready) => `<li>${icon(ready ? 'check' : 'clock')}<span>${label}</span></li>`;
-  const directory = saved ? `${state.pack.students.length} student IDs saved` : 'Student list not downloaded';
-  const event = eventReady ? 'Event saved' : 'Connect to download an active event';
-  const assets = state.offlineAssets ? 'Scanner assets saved' : 'Preparing scanner assets';
+  const directory = saved ? `${state.pack.students.length} students saved` : 'Student list not downloaded';
+  const event = eventReady ? 'Event saved' : 'Download an active event';
+  const assets = state.offlineAssets ? 'Scanner ready offline' : 'Preparing scanner';
   const error = state.offlineError ? `<p class="error-text">${esc(state.offlineError)}</p>${btn('Retry setup', 'prepare', '', state.online ? '' : 'disabled')}` : '';
   return `<ul class="readiness-status">${row(directory, saved)}${row(event, eventReady)}${row(assets, state.offlineAssets)}</ul>${error}`;
 }
@@ -538,12 +538,12 @@ async function action(el) {
     const emergency = a === 'start-emergency';
     const activeStudents = state.data.students.filter(student => student.active).length;
     const openSessions = state.data.classes.filter(c => c.status === 'open').length;
-    return formModal(emergency ? 'Start actual emergency' : 'Start evacuation drill', emergency
+    return formModal(emergency ? 'Start emergency' : 'Start evacuation drill', emergency
       ? 'For an actual incident. Expected students are based on open-class attendance. Unrecorded attendance remains unknown.'
       : 'Expected students are based on open-class attendance. Unrecorded attendance remains unknown.', 'event',
-    `<input type="hidden" name="type" value="${emergency ? 'emergency' : 'drill'}">${field('name', emergency ? 'Disaster or incident' : 'Drill name', 'text', emergency ? '' : 'Earthquake drill', `placeholder="${emergency ? 'e.g. Earthquake, flood, or fire' : 'Earthquake drill'}" required`)}${field('area', 'Evacuation area', 'text', '', 'placeholder="Designated campus assembly point" required')}<div class="notice">${activeStudents ? `${activeStudents} active students.` : 'No active students. Import the roster first.'} ${openSessions} open sessions. Verify class attendance before starting.</div>`);
+    `<input type="hidden" name="type" value="${emergency ? 'emergency' : 'drill'}">${field('name', emergency ? 'Disaster or incident' : 'Drill name', 'text', emergency ? '' : 'Earthquake drill', `placeholder="${emergency ? 'e.g. Earthquake, flood, or fire' : 'Earthquake drill'}" required`)}${field('area', 'Evacuation area', 'text', '', 'placeholder="Designated campus assembly point" required')}<div class="notice">${activeStudents} active students · ${openSessions} open sessions. Verify the roster before starting.</div>`);
   }
-  if (a === 'close-event') return formModal('End evacuation event', 'Late uploads require review. Ending the event does not confirm room clearance.', 'close-event', `<input type="hidden" name="id" value="${id}"><div class="notice">${state.data.active.unaccounted} expected students have not arrived yet.</div><label class="checkbox-label"><input type="checkbox" required>I have reviewed the remaining students.</label>`);
+  if (a === 'close-event') return formModal('End evacuation event', 'Late uploads need review. Room clearance is not tracked.', 'close-event', `<input type="hidden" name="id" value="${id}"><div class="notice">${state.data.active.unaccounted} expected students not checked in.</div><label class="checkbox-label"><input type="checkbox" required>I reviewed the list.</label>`);
   if (a === 'open-class') {
     const blocks = state.data.blocks.filter(b => state.user.role === 'admin' || state.user.blockIds.includes(b.id));
     if (!blocks.length) return toast('No assigned blocks. Contact an administrator.');

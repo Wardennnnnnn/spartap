@@ -8,12 +8,12 @@ globalThis.SafeTapViews = {create({state, helpers, currentEvent, offlineReadines
   function login() {
     $('#app').innerHTML = `
       <main class="login-page">
-      <section class="login-story" aria-label="SparTap attendance and student safety">
+      <section class="login-story" aria-label="SparTap evacuation check-ins">
       <div class="login-brand-row"><a class="brand" href="/"><img src="/assets/spartap-icon.svg" alt="" width="40" height="40">SparTap</a>${themeButton()}
       </div>
       <div class="login-message">
-      <h1>Know who’s here.<br>Know who’s safe.</h1>
-      <p>Attendance and evacuation tracking.</p>
+      <h1>Evacuation check-ins.</h1>
+      <p>Record student attendance at assembly points.</p>
       </div>
       </section>
       <section class="login-panel" aria-labelledby="login-title">
@@ -25,7 +25,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="error-text" data-error role="alert">
       </div><button class="btn primary" type="submit">Sign in</button>
       </form>
-      <p><a class="btn primary" href="/scanner.html">Emergency scanner</a></p><p>Registered scanners do not require sign-in during evacuations.</p>
+      <p><a class="btn primary" href="/scanner.html">Emergency scanner</a></p><p>Registered scanners work without sign-in.</p>
       <div class="login-auth-links"><a href="/school-login.html?reset=1">Forgot password?</a><a class="btn" href="/school-login.html">School email sign-in</a></div>
       </div>
       </section>
@@ -89,7 +89,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
   }
   function eventStrip() {
     const active = state.data.active;
-    if (!active) return `<div class="event-strip"><div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>No active evacuation</strong></div>${state.user.role === 'admin' ? `<div class="actions event-start-actions">${btn('Start drill', 'start-event', 'primary', state.online ? '' : 'disabled')}${btn('Start actual emergency', 'start-emergency', 'emergency', state.online ? '' : 'disabled')}</div>` : ''}</div>`;
+    if (!active) return `<div class="event-strip"><div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>No active evacuation</strong></div>${state.user.role === 'admin' ? `<div class="actions event-start-actions">${btn('Start drill', 'start-event', 'primary', state.online ? '' : 'disabled')}${btn('Start emergency', 'start-emergency', 'emergency', state.online ? '' : 'disabled')}</div>` : ''}</div>`;
     return `<div class="event-strip">
       <div class="event-context"><span class="event-eyebrow">Evacuation status</span><strong>${esc(active.event.name)}</strong><p>${esc(active.event.area)} · Started ${fmt(active.event.startedAt)}</p></div>
       <div class="actions">${badge(active.event.type === 'drill' ? 'DRILL ACTIVE' : 'EVACUATION ACTIVE', active.event.type === 'drill' ? 'blue' : 'red')}${state.building === 'cics' ? '<a class="btn primary" href="/scanner.html">Emergency scanner</a>' : ''}${state.user.role === 'admin' ? btn('End event', 'close-event', 'danger small', `data-id="${active.event.id}"`) : ''}</div>
@@ -97,10 +97,10 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
   }
   function metrics(event) {
     const items = [
-      ['Still missing', event?.unaccounted ?? '—', event?.unaccounted > 0 ? (event.event?.type === 'emergency' ? 'urgent' : 'pending') : ''],
-      ['Arrived safely', event?.safe ?? '—', event?.safe > 0 ? 'safe' : ''],
+      ['Not checked in', event?.unaccounted ?? '—', event?.unaccounted > 0 ? (event.event?.type === 'emergency' ? 'urgent' : 'pending') : ''],
+      ['Checked in', event?.safe ?? '—', event?.safe > 0 ? 'safe' : ''],
       ['Expected', event?.total ?? '—', ''],
-      ['Other arrivals', event?.additional ?? '—', '']
+      ['Other check-ins', event?.additional ?? '—', '']
     ];
     return `<div class="metrics" aria-label="Evacuation totals">${items.map(([label, value, style]) => `<article class="metric ${style}"><div class="metric-top">${label}</div><strong>${value}</strong></article>`).join('')}</div>`;
   }
@@ -121,22 +121,22 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     const unverifiedBlocks = active ? coverage.filter(block => !block.session).length : 0;
     const readiness = `<div class="idle-readiness" aria-label="Attendance readiness"><div><strong>${state.data.students.filter(student => student.active).length}</strong><span>Active students</span></div><div><strong>${openSessions}</strong><span>${state.user.role === 'rep' ? 'My open sessions today' : 'Open sessions today'}</span></div><div><strong>${lastEvent ? esc(lastEvent.event.name) : 'None yet'}</strong><span>${lastEvent ? `Last event · ${fmt(lastEvent.event.startedAt)}` : 'Last event'}</span></div></div>`;
     const deviceStatus = state.user.role === 'rep' ? `<section class="device-summary"><div><strong>Student list on this phone</strong><small id="directory-updated">${state.pack?.userId === state.user.id ? `Downloaded ${fmt(state.pack.preparedAt)}` : 'Student list not downloaded'}</small><span id="offline-status">${offlineSummary()}</span></div>${btn('Offline records', 'navigate', 'small', 'data-page="offline"')}</section>` : '';
-    return heading('', 'Evacuation overview', '', (state.user.role === 'admin' ? btn('Manage sessions', 'manage-sessions', '', active ? 'disabled title="Available after evacuation ends"' : '') : '') + btn('Refresh', 'refresh')) + `<section class="overview-board" aria-label="Evacuation status">` + eventStrip() + (active ? metrics(active) : readiness) + (active?.total === 0 ? '<p class="overview-note">No expected students. Other arrivals are counted separately.</p>' : '') + (active?.total > 0 ? `<div class="expected-progress"><span>${active.safe} of ${active.total} expected students arrived</span><progress value="${active.safe}" max="${active.total}" aria-label="Expected students who arrived"></progress></div>` : '') + (active && unverifiedBlocks ? `<p class="overview-note">${unverifiedBlocks} block${unverifiedBlocks === 1 ? ' has' : 's have'} no attendance records.</p>` : '') + `<p class="overview-updated">Updated: <strong>${fmt(state.data.serverTime)}</strong>${state.online ? '' : ' · Offline data'}</p>` + (active?.unaccounted > 0 ? `<div class="missing-shortcut">${btn('View missing students', 'show-missing', 'small')}</div>` : '') + `</section>` + deviceStatus + `
+    return heading('', 'Evacuation overview', '', (state.user.role === 'admin' ? btn('Manage sessions', 'manage-sessions', '', active ? 'disabled title="Available after evacuation ends"' : '') : '') + btn('Refresh', 'refresh')) + `<section class="overview-board" aria-label="Evacuation status">` + eventStrip() + (active ? metrics(active) : readiness) + (active?.total === 0 ? '<p class="overview-note">No expected students in this event.</p>' : '') + (active?.total > 0 ? `<div class="expected-progress"><span>${active.safe} of ${active.total} expected students checked in</span><progress value="${active.safe}" max="${active.total}" aria-label="Expected students checked in"></progress></div>` : '') + (active && unverifiedBlocks ? `<p class="overview-note">${unverifiedBlocks} block${unverifiedBlocks === 1 ? ' has' : 's have'} no class attendance.</p>` : '') + `<p class="overview-updated">Updated: <strong>${fmt(state.data.serverTime)}</strong>${state.online ? '' : ' · Offline data'}</p>` + (active?.unaccounted > 0 ? `<div class="missing-shortcut">${btn('View not checked in', 'show-missing', 'small')}</div>` : '') + `</section>` + deviceStatus + `
       <div class="dashboard-grid ${active ? '' : 'no-event'}">
         <details class="card disclosure-card coverage-card" data-disclosure="coverage" ${state.panels?.coverage ? 'open' : ''}><summary><span class="section-title">${icon('attendance')}Block progress ${badge(`${coverage.length} blocks`)}</span><span class="disclosure-chevron">${icon('chevron')}</span></summary>
           <div class="card-body">${coverage.length ? coverage.map(block => {
             const expected = active?.people.filter(person => person.blockId === block.blockId && person.expected) || [];
             const arrived = expected.filter(person => person.safe).length;
-            return `<div class="block-row"><div class="row-between"><strong>${esc(block.blockLabel)}</strong>${!block.session ? badge('No attendance', 'amber') : badge(active ? `${arrived} / ${expected.length}` : 'Attendance ready', active && arrived === expected.length && expected.length ? 'green' : 'blue')}</div>
+            return `<div class="block-row"><div class="row-between"><strong>${esc(block.blockLabel)}</strong>${!block.session ? badge('No class record', 'amber') : badge(active ? `${arrived} / ${expected.length}` : 'Class attendance ready', active && arrived === expected.length && expected.length ? 'green' : 'blue')}</div>
               <progress value="${arrived}" max="${expected.length || 1}" aria-label="${esc(block.blockLabel)} progress"></progress>
               ${block.session ? `<div class="row-between"><small>${esc(roomName(block.session.roomId))}</small><small>${fmt(block.session.updatedAt)}</small></div>` : ''}</div>`;
           }).join('') : empty('No blocks yet', '')}</div>
         </details>
-        ${active ? `<section class="card"><div class="card-header"><h2 class="section-title">${icon('clock')}Recent arrivals</h2>${badge('Confirmed', 'green')}</div>
+        ${active ? `<section class="card"><div class="card-header"><h2 class="section-title">${icon('clock')}Recent check-ins</h2>${badge('Confirmed', 'green')}</div>
           <div class="card-body${checkins.length ? '' : ' empty-recent-arrivals'}">${checkins.length ? checkins.map(checkin => {
             const person = active.people.find(person => person.studentId === checkin.studentId);
             return `<div class="list-row"><div class="mini-avatar">${esc(initials(person?.name || '?'))}</div><div><strong>${esc(person?.name)}</strong><small>${esc(person?.blockLabel)} · ${esc(checkin.method.toUpperCase())}</small><small>${fmt(checkin.receivedAt)}</small></div></div>`;
-          }).join('') : empty('No arrivals yet', '')}</div>
+          }).join('') : empty('No check-ins yet', '')}</div>
         </section>` : ''}
       </div>
       <details id="building-overview" class="card disclosure-card" data-disclosure="building" ${state.panels?.building ? 'open' : ''}>
@@ -144,8 +144,8 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
         <div class="building-toolbar"><button id="building-picker" type="button" class="btn" data-action="choose-building" aria-haspopup="dialog">${icon('building')}${esc(BUILDINGS.find(building => building.id === state.building)?.name || 'CICS Building')}${icon('chevron')}</button></div>
         ${state.building !== 'cics' ? `<div class="card-body">${empty('No room data yet', 'No rooms or floor plans available.')}</div>` : `
         <div class="floor-tabs" role="group" aria-label="Select floor">${[1, 2, 3, 4, 5].map(floor => `<button data-action="floor" data-floor="${floor}" class="${state.floor === floor ? 'active' : ''}" aria-pressed="${state.floor === floor}">Floor ${floor}${floor === 5 ? ' · CAFAD' : ''}</button>`).join('')}</div>
-        <div class="card-body">${floorMap()}<div class="legend">${active ? '<span><i class="dot green"></i>Arrived</span><span><i class="dot amber"></i>Missing</span>' : '<span><i class="dot blue"></i>Present</span>'}<span><i class="dot"></i>No attendance / excluded</span></div>
-          <p class="map-note">Last recorded rooms, not current locations. Room clearance is not tracked.</p>
+        <div class="card-body">${floorMap()}<div class="legend">${active ? '<span><i class="dot green"></i >Checked in</span><span><i class="dot amber"></i >Not checked in</span>' : '<span><i class="dot blue"></i >Present in class</span>'}<span><i class="dot"></i>No class data</span></div>
+          <p class="map-note">Rooms show last class records. Clearance is not tracked.</p>
           ${btn('Original floor plan', 'reference', 'small')}${roomDetail()}</div>`}
       </details>
       ${active ? `<section class="card" id="student-list"><div class="card-header"><h2 class="section-title">${icon('students')}Event participants</h2>${badge(`${active.people.length} students`)}</div>
@@ -170,11 +170,11 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       const people = roomPeople(r.id),
         safe = people.filter(p => p.safe).length,
         cls = !r.monitored ? 'gray' : people.length ? !state.data.active ? 'blue' : safe === people.length ? 'green' : 'amber' : '';
-      return `<g class="room-group ${cls} ${state.room === r.id ? 'selected' : ''}" data-action="room" data-id="${r.id}" tabindex="0" role="button" aria-label="${esc(r.name)}: ${r.monitored ? people.length ? state.data.active ? `${safe} of ${people.length} accounted` : `${people.length} present in class` : 'no attendance recorded' : 'CAFAD not included in SparTap'}"><rect class="room-shape" x="${i * 112 + 14}" y="15" width="100" height="92" rx="5"/><text class="room-name" x="${i * 112 + 64}" y="51" text-anchor="middle">${esc(r.name.split(' · ').at(-1).slice(0, 13))}</text><text class="room-count" x="${i * 112 + 64}" y="77" text-anchor="middle">${!r.monitored ? 'CAFAD' : people.length ? state.data.active ? `${safe} / ${people.length} safe` : `${people.length} present` : 'No attendance'}</text></g>`;
+      return `<g class="room-group ${cls} ${state.room === r.id ? 'selected' : ''}" data-action="room" data-id="${r.id}" tabindex="0" role="button" aria-label="${esc(r.name)}: ${r.monitored ? people.length ? state.data.active ? `${safe} of ${people.length} checked in` : `${people.length} present in class` : 'no class record' : 'Outside SparTap coverage'}"><rect class="room-shape" x="${i * 112 + 14}" y="15" width="100" height="92" rx="5"/><text class="room-name" x="${i * 112 + 64}" y="51" text-anchor="middle">${esc(r.name.split(' · ').at(-1).slice(0, 13))}</text><text class="room-count" x="${i * 112 + 64}" y="77" text-anchor="middle">${!r.monitored ? 'CAFAD' : people.length ? state.data.active ? `${safe} / ${people.length} checked in` : `${people.length} present` : 'No class record'}</text></g>`;
     }).join('')}</svg><div class="room-tiles">${rooms.map(r => {
       const people = roomPeople(r.id);
       const safe = people.filter(p => p.safe).length;
-      const status = !r.monitored ? 'CAFAD not included' : !people.length ? 'No attendance' : state.data.active ? `${safe} / ${people.length} accounted` : `${people.length} present in class`;
+      const status = !r.monitored ? 'Outside coverage' : !people.length ? 'No class record' : state.data.active ? `${safe} / ${people.length} checked in` : `${people.length} present in class`;
       return `<button type="button" class="room-tile ${state.room === r.id ? 'selected' : ''}" data-action="room" data-id="${esc(r.id)}" aria-pressed="${state.room === r.id}"><strong>${esc(r.name)}</strong><span>${esc(status)}</span></button>`;
     }).join('')}</div>
       </div>`;
@@ -186,12 +186,12 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     return `
       <div class="room-detail">
       <h3>Room ${esc(r.name)} ${badge('Floor ' + r.floor)}
-      </h3>${!r.monitored ? '<p class="muted">Floor 5 is CAFAD and is not included in SparTap. Its rooms are not counted or marked clear.</p>' : peopleTable(people)}
+      </h3>${!r.monitored ? '<p class="muted">CAFAD is outside SparTap coverage.</p>' : peopleTable(people)}
       </div>`;
   }
   function peopleFilters() {
     return `
-      <div class="filter-row"><input id="people-search" aria-label="Search students" placeholder="Search name or student number" value="${esc(state.search)}"><select id="filter-program" aria-label="Filter program"><option value="">All programs</option><option ${state.filterProgram === 'IT' ? 'selected' : ''}>IT</option><option ${state.filterProgram === 'CS' ? 'selected' : ''}>CS</option></select><select id="filter-block" aria-label="Filter block"><option value="">All blocks</option>${blockOptions(state.filterBlock)}</select><select id="filter-status" aria-label="Filter status"><option value="">All statuses</option><option value="safe" ${state.filterStatus === 'safe' ? 'selected' : ''}>Arrived safely</option><option value="pending" ${state.filterStatus === 'pending' ? 'selected' : ''}>Still missing</option></select>
+      <div class="filter-row"><input id="people-search" aria-label="Search students" placeholder="Search name or student number" value="${esc(state.search)}"><select id="filter-program" aria-label="Filter program"><option value="">All programs</option><option ${state.filterProgram === 'IT' ? 'selected' : ''}>IT</option><option ${state.filterProgram === 'CS' ? 'selected' : ''}>CS</option></select><select id="filter-block" aria-label="Filter block"><option value="">All blocks</option>${blockOptions(state.filterBlock)}</select><select id="filter-status" aria-label="Filter status"><option value="">All statuses</option><option value="safe" ${state.filterStatus === 'safe' ? 'selected' : ''}>Checked in</option><option value="pending" ${state.filterStatus === 'pending' ? 'selected' : ''}>Not checked in</option></select>
       </div>`;
   }
   function peopleTable(people) {
@@ -203,13 +203,13 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </tr>
       </thead>
       <tbody>${people.map(p => `
-      <tr><td><strong>${esc(p.name)}</strong><small>${esc(p.studentNumber)}</small></td><td>${esc(p.blockLabel)}<small>${esc(p.roomName || 'No recorded room')}${p.present || p.expected ? '' : ' · Not on the expected list'}</small></td><td>${p.present ? badge('Present in class', 'blue') : badge(p.safe ? 'Arrived safely' : 'Still missing', p.safe ? 'green' : 'amber')}</td>
+      <tr><td><strong>${esc(p.name)}</strong><small>${esc(p.studentNumber)}</small></td><td>${esc(p.blockLabel)}<small>${esc(p.roomName || 'No recorded room')}${p.present || p.expected ? '' : ' · Off roster'}</small></td><td>${p.present ? badge('Present in class', 'blue') : badge(p.safe ? 'Checked in' : 'Not checked in', p.safe ? 'green' : 'amber')}</td>
       </tr>`).join('')}
       </tbody>
-      </table>` : empty('No matching students', state.data.active ? '' : 'Record class attendance to begin.');
+      </table>` : empty('No matching students', '');
   }
   function attendance() {
-    return heading('', 'Class attendance', '', btn('Open session', 'open-class', 'primary', state.online ? '' : 'disabled')) + (state.data.active ? '<div class="notice">Attendance locked during evacuation.</div>' : '') + (!state.data.classes.length ? `
+    return heading('', 'Class attendance', '', btn('Open session', 'open-class', 'primary', state.online ? '' : 'disabled')) + (state.data.active ? '<div class="notice">Class attendance is paused during evacuation.</div>' : '') + (!state.data.classes.length ? `
       <section class="card">${empty('No sessions today', 'Open a session to begin.')}
       </section>` : state.data.classes.map(c => {
       const roster = state.data.students.filter(s => s.blockId === c.blockId && s.active),
@@ -251,12 +251,12 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     if (state.method === 'nfc') {
       const reading = state.nfcState === 'reading';
       reader = `<div class="scan-target"><div class="scan-icon">${icon('nfc')}</div><h2>Tap student ID</h2>
-        <p id="reader-status" class="reader-status" role="status">${reading ? 'NFC reader on' : 'NFC reader off'}</p>
+        <p id="reader-status" class="reader-status" role="status">${reading ? 'NFC ready' : 'NFC reader off'}</p>
         <div class="actions scan-actions">${btn('Start NFC scan', 'nfc', 'primary', `${!event ? 'disabled' : ''} ${reading ? 'hidden' : ''}`)}${btn('Stop reader', 'stop-reader', 'primary', `id="stop-reader" ${state.nfcState === 'idle' ? 'hidden disabled' : ''}`)}</div></div>`;
     } else if (state.method === 'qr') {
       reader = `<div id="camera"></div><div class="scan-target"><div class="scan-icon">${icon('qr')}</div><h2>Scan student QR</h2><div class="actions scan-actions">${btn('Open camera', 'qr', 'primary', state.scanner ? 'hidden disabled' : !state.config.qrAvailable || !event ? 'disabled' : '')}${btn('Stop camera', 'stop-reader', 'primary', `id="qr-stop" ${state.scanner ? (state.scanner.cancelled ? 'disabled' : '') : 'hidden disabled'}`)}</div></div>${!state.config.qrAvailable ? '<div class="notice">QR unavailable. Use NFC or search.</div>' : ''}`;
     } else {
-      reader = `<label class="field">Find student<input id="scan-search" type="search" placeholder="Name or student number" autocomplete="off"></label><div id="candidates">${empty('Enter at least 2 characters', '')}</div>`;
+      reader = `<label class="field">Find student<input id="scan-search" type="search" placeholder="Name or student number" autocomplete="off"></label><div id="candidates">${empty('Search students', '')}</div>`;
     }
     return heading('', 'Scan IDs', '') + `<div class="scanner-layout">
       <section class="card scanner-card"><div class="card-header"><div><h2>${event ? esc(event.name) : 'No active event'}</h2>${event ? `<p>${esc(event.area)}</p>` : '<p>Connect to load the active event.</p>'}</div>${event ? badge(event.type === 'drill' ? 'DRILL' : 'EVACUATION', event.type === 'drill' ? 'blue' : 'red') + (state.online ? '' : badge('Offline', 'amber')) : badge('Not ready', 'amber')}</div>
@@ -265,7 +265,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </section>
       <aside class="scanner-support">
         <details class="scan-readiness" data-disclosure="readiness" ${state.panels?.readiness ? 'open' : ''}><summary><span id="offline-status">${offlineSummary()}</span><span class="disclosure-chevron">${icon('chevron')}</span></summary><div id="offline-readiness" role="status">${offlineReadiness()}</div></details>
-        ${active ? `<div class="scanner-summary"><span><strong>${active.safe}</strong> arrived</span><span><strong>${active.unaccounted}</strong> missing</span></div>` : ''}
+        ${active ? `<div class="scanner-summary"><span><strong>${active.safe}</strong> checked in</span><span><strong>${active.unaccounted}</strong> not checked in</span></div>` : ''}
         <section class="card queue-card"><div class="card-header"><h2>Pending uploads</h2><span id="queue-count">${badge(`${state.queue.length} pending`, state.queue.length ? 'amber' : '')}</span></div>
           <div class="card-body">${btn('Upload records', 'sync', 'full-button', navigator.onLine && state.queue.length ? '' : 'disabled')}
             <details class="queue-details" data-disclosure="records" ${state.panels?.records || state.queue.some(record => record.error) ? 'open' : ''}><summary>Saved records<span class="disclosure-chevron">${icon('chevron')}</span></summary><div id="device-queue">${queueList()}</div></details>
@@ -336,7 +336,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </table>
       </div>
       </section>
-      <div class="notice info">Class attendance is restricted to assigned blocks. During an evacuation, any active representative may account for students from any CICS block.
+      <div class="notice info">Class attendance is limited to assigned blocks. Any active representative can check in CICS students during an evacuation.
       </div>`;
   }
   function history() {
@@ -346,7 +346,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="table-wrap">
       <table>
       <thead>
-      <tr><th>Event</th><th>Expected</th><th>Safe</th><th>Unaccounted</th><th>Additional</th><th></th>
+      <tr><th>Event</th><th>Expected</th><th>Checked in</th><th>Not checked in</th><th>Other check-ins</th><th></th>
       </tr>
       </thead>
       <tbody>${state.data.history.map(h => `
@@ -384,7 +384,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </p>` + metrics(r) + `
       <section class="card">
       <div class="card-header">
-      <h2>Expected students and arrivals
+      <h2>Expected students and check-ins
       </h2>${badge('Saved at event time')}
       </div>
       <div class="table-wrap">${peopleTable(r.people)}
@@ -392,7 +392,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </section>${state.user.role === 'admin' ? `
       <section class="card">
       <div class="card-header">
-      <h2>Review student arrivals
+      <h2>Review check-ins
       </h2>
       </div>
       <div class="table-wrap">

@@ -26,7 +26,7 @@ async function updateQueue(change) {
 }
 function savePending() {
   const rejected = queue.filter(row => row.error).length;
-  $('pending').textContent = queue.length ? `${queue.length} saved on this device, awaiting upload${rejected ? ` · ${rejected} need attention` : ''}${queue.some(row => row.owner !== access?.userId) ? ' · reconnect with the original registered account to upload its records' : ''}.` : '';
+  $('pending').textContent = queue.length ? `${queue.length} scans saved · awaiting upload${rejected ? ` · ${rejected} need attention` : ''}${queue.some(row => row.owner !== access?.userId) ? ' · sign in with the original account to upload' : ''}.` : '';
   $('retry').hidden = !queue.length;
   $('clear-pending').hidden = !queue.length;
   $('retry').disabled = busy;
@@ -92,7 +92,7 @@ function feedback(duplicate) {
 function renderCounts() {
   if (!totals || totals.eventId !== access?.event?.id) { $('counts').textContent = 'Counts unavailable'; return; }
   const row = totals.sections.find(r => r.id === $('section-filter').value) || totals;
-  $('counts').textContent = `${row.safe} accounted for · ${row.total - row.safe} unaccounted for · ${row.additional} other arrivals`;
+  $('counts').textContent = `${row.safe} checked in · ${row.total - row.safe} not checked in · ${row.additional} other check-ins`;
 }
 function refreshCounts() {
   countsRequested = true;
@@ -111,7 +111,7 @@ function refreshCounts() {
         select.replaceChildren(option('', 'All sections'), ...totals.sections.map(r => option(r.id, r.label)));
         select.value = totals.sections.some(r => r.id === previous) ? previous : '';
         renderCounts(); $('counts-time').textContent = `Updated ${new Date().toLocaleTimeString()} · updates every 10 seconds`;
-      } catch { $('counts-time').textContent = 'Counts may be outdated. Reconnecting…'; }
+      } catch { $('counts-time').textContent = 'Reconnecting…'; }
     } while (countsRequested);
   })().finally(() => { countsTask = null; });
   return countsTask;
@@ -135,15 +135,15 @@ function controls() {
   $('start-nfc').disabled = checking || managing;
   $('stop').hidden = !running;
   $('stop').disabled = !running;
-  $('reader-status').textContent = !canCapture() ? 'Scanning paused — reconnect to prepare this device' : !access?.event ? 'Waiting for evacuation' : nfcController ? 'NFC reader on' : camera && !camera.cancelled ? (camera.started ? 'Camera on' : 'Starting camera…') : 'Ready to start';
-  if (!confirmed) $('counts-time').textContent = 'Counts may be outdated. Reconnecting…';
+  $('reader-status').textContent = !canCapture() ? 'Reconnect to prepare scanner' : !access?.event ? 'Waiting for event' : nfcController ? 'NFC ready' : camera && !camera.cancelled ? (camera.started ? 'Camera ready' : 'Starting camera…') : 'Ready to start';
+  if (!confirmed) $('counts-time').textContent = 'Reconnecting…';
   if (!access?.event) { totals = null; renderCounts(); }
   savePending();
   if (storageError) $('status').textContent = `Scans cannot be saved: ${storageError} Reload and allow device storage.`;
   else if (accessError) $('status').textContent = accessError;
-  else if (!confirmed && canCapture()) $('status').textContent = `Offline · registered to ${access.name}. Scans will upload when connected.`;
-  else if (!confirmed) $('status').textContent = 'Reconnect to download current scanner access and student IDs.';
-  if (canCapture() && !shellReady) $('reader-status').textContent += ' · keep this page open until offline page preparation completes';
+  else if (!confirmed && canCapture()) $('status').textContent = `Offline · registered to ${access.name}. Scans will upload when reconnected.`;
+  else if (!confirmed) $('status').textContent = 'Reconnect to update scanner access.';
+  if (canCapture() && !shellReady) $('reader-status').textContent += ' · keep page open during setup';
   // Registered guests still need sign-in access for app work during a drill.
   $('setup').hidden = false;
   $('sign-in').hidden = Boolean(session?.user);
