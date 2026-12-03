@@ -22,10 +22,11 @@ function directoryVersion(db, includeInactive = false) {
   return createHash('sha256').update(JSON.stringify(directoryData(db, includeInactive))).digest('hex');
 }
 
-function offlinePack(db, user, knownVersion) {
+function offlinePack(db, user, knownVersion, selectedBuilding = 'cics') {
   const version = directoryVersion(db);
   return {
     userId: user.id,
+    buildingId: selectedBuilding,
     version,
     event: require('./domain').eventForUser(db.events.find(event => event.status === 'active') || null, user),
     preparedAt: new Date().toISOString(),
@@ -33,4 +34,4 @@ function offlinePack(db, user, knownVersion) {
   };
 }
 
-module.exports = {directoryVersion, offlinePack};
+module.exports = {directoryData, directoryVersion, offlinePack};

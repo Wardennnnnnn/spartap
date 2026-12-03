@@ -35,13 +35,14 @@ function admin(user) {
 function blockAccess(user, id) {
   need(user.role === 'admin' || user.blockIds.includes(id), 'This block is not assigned to you.', 403);
 }
-function audit(db, user, action, detail) {
+function audit(db, user, action, detail, selectedBuilding = 'cics') {
   db.audit.push({
     id: randomUUID(),
     userId: user.id,
     actor: user.name,
     action,
     detail,
+    buildingId: selectedBuilding || 'cics',
     time: now()
   });
 }
@@ -49,6 +50,29 @@ function byId(rows, id, label = 'Record') {
   const row = rows.find(r => r.id === id);
   need(row, `${label} not found.`, 404);
   return row;
+}
+const BUILDING_IDS = ['cics', 'einstein', 'steer', 'ceafa', 'ssc', 'sparta', 'rgr'];
+const buildingId = row => row?.buildingId || 'cics';
+function validBuilding(value = 'cics') {
+  need(BUILDING_IDS.includes(value), 'Unknown building.');
+  return value;
+}
+function buildingScope(db, selected = 'cics') {
+  validBuilding(selected);
+  const blocks = db.blocks.filter(row => buildingId(row) === selected), blockIds = new Set(blocks.map(row => row.id));
+  const rooms = db.rooms.filter(row => buildingId(row) === selected), roomIds = new Set(rooms.map(row => row.id));
+  const students = db.students.filter(row => blockIds.has(row.blockId)), studentIds = new Set(students.map(row => row.id));
+  const classes = db.classes.filter(row => blockIds.has(row.blockId) && roomIds.has(row.roomId)), classIds = new Set(classes.map(row => row.id));
+  const events = db.events.filter(row => buildingId(row) === selected), eventIds = new Set(events.map(row => row.id));
+  return {...db, blocks, rooms, students, classes, events,
+    attendance: db.attendance.filter(row => classIds.has(row.classId) && studentIds.has(row.studentId)),
+    participants: db.participants.filter(row => eventIds.has(row.eventId)),
+    checkins: db.checkins.filter(row => eventIds.has(row.eventId)),
+    submissions: db.submissions.filter(row => eventIds.has(row.eventId))};
+}
+function protectExpectedStudent(db, studentId) {
+  const activeIds = new Set(db.events.filter(event => event.status === 'active').map(event => event.id));
+  need(!db.participants.some(person => person.studentId === studentId && person.expected && activeIds.has(person.eventId)), 'Correct this student’s expected status before deactivating or changing their card during an evacuation.', 409);
 }
 function baseDb({
   demo = false,
@@ -74,6 +98,7 @@ function baseDb({
   };
   for (const [floor, names] of Object.entries(floorRooms)) names.forEach((name, index) => db.rooms.push({
     id: `F${floor}-${index + 1}`,
+    buildingId: 'cics',
     name,
     floor: Number(floor),
     monitored: floor !== '5',
@@ -109,6 +134,7 @@ function baseDb({
       }));
     }
   }
+  for (const block of db.blocks) block.buildingId ||= 'cics';
   for (const user of db.users) user.authEpoch = '';
   return db;
 }
@@ -125,8 +151,9 @@ function saveStudent(db, user, input) {
     id: randomUUID(),
     qrToken: randomBytes(24).toString('hex')
   };
+  if (input.id && (input.active === false || input.blockId !== student.blockId || (nfcUid || null) !== (student.nfcUid || null))) protectExpectedStudent(db, student.id);
   if (input.id && student.blockId !== input.blockId) {
-    const openClasses = new Set(db.classes.filter(c => c.status === 'open').map(c => c.id));
+    const openClasses = new Set(db.classes.filter(c => c.status === 'open' && c.date === day()).map(c => c.id));
     need(!db.attendance.some(a => a.studentId === student.id && a.present && openClasses.has(a.classId)), 'Remove this student from current class attendance before changing their block.', 409);
   }
   Object.assign(student, {
@@ -137,7 +164,7 @@ function saveStudent(db, user, input) {
     active: input.active !== false
   });
   if (!input.id) db.students.push(student);
-  audit(db, user, 'student.saved', student.studentNumber);
+  audit(db, user, 'student.saved', student.studentNumber, buildingId(byId(db.blocks, student.blockId)));
   return student;
 }
 function saveBlock(db, user, input) {
@@ -145,15 +172,17 @@ function saveBlock(db, user, input) {
   need(['IT', 'CS'].includes(input.program), 'Program must be IT or CS.');
   const code = text(input.code, 'Block code', 20),
     term = text(input.term, 'Academic term', 60);
-  need(!db.blocks.some(b => b.program === input.program && b.code === code && b.term === term), 'This program/block/term already exists.');
+  const selectedBuilding = validBuilding(input.buildingId);
+  need(!db.blocks.some(b => buildingId(b) === selectedBuilding && b.program === input.program && b.code === code && b.term === term), 'This program/block/term already exists.');
   const block = {
     id: randomUUID(),
     program: input.program,
+    buildingId: selectedBuilding,
     code,
     term
   };
   db.blocks.push(block);
-  audit(db, user, 'block.created', `${block.program} ${code}`);
+  audit(db, user, 'block.created', `${block.program} ${code}`, selectedBuilding);
   return block;
 }
 function saveRep(db, user, input) {
@@ -162,6 +191,8 @@ function saveRep(db, user, input) {
     username = text(input.username, 'Username', 191);
   need(Array.isArray(input.blockIds) && input.blockIds.length > 0, 'Assign at least one block.');
   input.blockIds.forEach(id => byId(db.blocks, id, 'Block'));
+  const repBuildings = new Set(input.blockIds.map(id => buildingId(byId(db.blocks,id))));
+  need(repBuildings.size === 1, 'Assign a representative to blocks in one building.');
   need(!db.users.some(u => u.username === username && u.id !== input.id), 'Username already exists.');
   const existing = input.id ? byId(db.users, input.id, 'Representative') : null;
   need(!existing || existing.role === 'rep', 'Only representative accounts can be edited here.');
@@ -180,7 +211,7 @@ function saveRep(db, user, input) {
   });
   if (input.password) row.passwordHash = hashPassword(input.password);
   if (!existing) db.users.push(row);
-  audit(db, user, 'representative.saved', username);
+  audit(db, user, 'representative.saved', username, buildingId(byId(db.blocks, row.blockIds[0])));
   return publicUser(row);
 }
 function publicUser(user) {
@@ -193,10 +224,12 @@ function publicUser(user) {
 }
 function openClass(db, user, input) {
   blockAccess(user, input.blockId);
-  byId(db.blocks, input.blockId, 'Block');
+  const block = byId(db.blocks, input.blockId, 'Block');
   const room = byId(db.rooms, input.roomId, 'Room');
+  need(buildingId(block) === buildingId(room), 'Block and room must belong to the same building.');
+  if (input.buildingId) need(buildingId(block) === validBuilding(input.buildingId), 'Block belongs to another building.', 403);
   need(room.monitored, 'CAFAD is outside monitoring scope.');
-  need(!db.events.some(e => e.status === 'active'), 'Class attendance is locked during an active evacuation.');
+  need(!db.events.some(e => e.status === 'active' && buildingId(e) === buildingId(block)), 'Class attendance is locked during an active evacuation.');
   need(!db.classes.some(c => c.blockId === input.blockId && c.date === day() && c.status === 'open'), 'This block already has an open session today.');
   const row = {
     id: randomUUID(),
@@ -209,17 +242,19 @@ function openClass(db, user, input) {
     userId: user.id
   };
   db.classes.push(row);
-  audit(db, user, 'class.opened', row.id);
+  audit(db, user, 'class.opened', row.id, buildingId(byId(db.blocks, row.blockId)));
   return row;
 }
 function updateClass(db, user, id, input) {
   const row = byId(db.classes, id, 'Class session');
   blockAccess(user, row.blockId);
-  need(row.status === 'open' && row.date === day(), 'This class session is no longer current.');
-  need(!db.events.some(e => e.status === 'active'), 'Class attendance is locked during evacuation.');
+  const staleClose = user.role === 'admin' && input.close === true && !input.roomId && !input.studentId;
+  need(row.status === 'open' && (row.date === day() || staleClose), 'This class session is no longer current.');
+  need(!db.events.some(e => e.status === 'active' && buildingId(e) === buildingId(byId(db.blocks, row.blockId))), 'Class attendance is locked during evacuation.');
   if (input.roomId) {
     const room = byId(db.rooms, input.roomId, 'Room');
     need(room.monitored, 'Room outside scope.');
+    need(buildingId(room) === buildingId(byId(db.blocks, row.blockId)), 'Room belongs to another building.');
     row.roomId = room.id;
   }
   if (input.studentId) {
@@ -243,24 +278,26 @@ function updateClass(db, user, id, input) {
   }
   if (input.close === true) row.status = 'closed';
   row.updatedAt = now();
-  audit(db, user, 'class.updated', row.id);
+  audit(db, user, 'class.updated', row.id, buildingId(byId(db.blocks, row.blockId)));
   return row;
 }
 function startEvent(db, user, input) {
   admin(user);
-  need(!db.events.some(e => e.status === 'active'), 'An evacuation event is already active.', 409);
+  const selectedBuilding = validBuilding(input.buildingId);
+  need(!db.events.some(e => e.status === 'active' && buildingId(e) === selectedBuilding), 'An evacuation event is already active.', 409);
   need(['drill', 'emergency'].includes(input.type), 'Choose drill or emergency.');
-  const current = db.classes.filter(c => c.status === 'open' && c.date === day());
+  const current = db.classes.filter(c => c.status === 'open' && c.date === day() && buildingId(byId(db.blocks, c.blockId)) === selectedBuilding);
   const event = {
     id: randomUUID(),
     name: text(input.name, 'Event name'),
+    buildingId: selectedBuilding,
     area: text(input.area, 'Evacuation area'),
     type: input.type,
     status: 'active',
     startedAt: now(),
     endedAt: null,
     createdBy: user.id,
-    coverage: db.blocks.map(b => ({
+    coverage: db.blocks.filter(b => buildingId(b) === selectedBuilding).map(b => ({
       blockId: b.id,
       blockLabel: `${b.program} ${b.code}`,
       term: b.term,
@@ -274,7 +311,7 @@ function startEvent(db, user, input) {
     const c = current.find(c => c.id === a.classId);
     addParticipant(db, event, s, c.roomId, true);
   }
-  audit(db, user, 'event.started', event.name);
+  audit(db, user, 'event.started', event.name, selectedBuilding);
   return event;
 }
 function addParticipant(db, event, s, roomId, expected) {
@@ -319,13 +356,18 @@ function checkin(db, user, input) {
   const prior = db.submissions.find(x => x.id === input.submissionId);
   if (prior) {
     need(prior.userId === user.id && prior.eventId === input.eventId, 'Submission ID conflict.', 409);
+    const current = db.checkins.find(check => check.id === prior.result.checkinId);
+    if (current && current.status !== 'confirmed') return {...prior.result, status: current.status};
+    if (current && prior.result.status === 'review') return {...prior.result, status: current.status};
     return prior.result;
   }
   const event = byId(db.events, input.eventId, 'Event');
   const student = resolveStudent(db, input);
+  need(buildingId(byId(db.blocks, student.blockId)) === buildingId(event), 'Student belongs to another building.', 409);
   const capturedAt = String(input.capturedAt || now());
   need(Number.isFinite(Date.parse(capturedAt)), 'Invalid capture time.');
   need(Date.parse(capturedAt) >= Date.parse(event.startedAt) - 60000 && Date.parse(capturedAt) <= Date.now() + 300000, 'Capture time is outside the event window.');
+  if (event.status !== 'active' && event.endedAt) need(Date.parse(capturedAt) <= Date.parse(event.endedAt) + 60000, 'Capture time is after the event ended.');
   let check = db.checkins.find(c => c.eventId === event.id && c.studentId === student.id);
   let status;
   if (check && check.status !== 'void') status = check.status === 'confirmed' ? 'duplicate' : 'review';else {
@@ -349,7 +391,7 @@ function checkin(db, user, input) {
     }
     if (check.status === 'confirmed') addParticipant(db, event, student, null, false);
     status = check.status;
-    audit(db, user, `checkin.${status}`, `${event.name}: ${student.studentNumber}`);
+    audit(db, user, `checkin.${status}`, `${event.name}: ${student.studentNumber}`, buildingId(event));
   }
   const block = db.blocks.find(b => b.id === student.blockId);
   const result = {
@@ -379,7 +421,7 @@ function reviewCheckin(db, user, id, input) {
     check.status = 'confirmed';
   } else check.status = 'void';
   check.reason = reason;
-  audit(db, user, `checkin.${input.action}`, `${check.id}: ${reason}`);
+  audit(db, user, `checkin.${input.action}`, `${check.id}: ${reason}`, buildingId(byId(db.events, check.eventId)));
   return check;
 }
 function correctBaseline(db, user, eventId, input) {
@@ -388,10 +430,12 @@ function correctBaseline(db, user, eventId, input) {
   const reason = text(input.reason, 'Correction reason', 300);
   need(typeof input.expected === 'boolean', 'Expected must be true or false.');
   const s = byId(db.students, input.studentId);
+  need(buildingId(byId(db.blocks, s.blockId)) === buildingId(event), 'Student belongs to another building.', 403);
   let p = db.participants.find(p => p.eventId === eventId && p.studentId === s.id);
   if (input.expected) {
     const room = byId(db.rooms, input.roomId, 'Room');
     need(room.monitored, 'Room outside scope.');
+    need(buildingId(room) === buildingId(event), 'Room belongs to another building.');
     p = p || addParticipant(db, event, s, room.id, true);
     Object.assign(p, {
       expected: true,
@@ -403,7 +447,7 @@ function correctBaseline(db, user, eventId, input) {
     need(p, 'Student is not in this event.');
     p.expected = false;
   }
-  audit(db, user, 'baseline.corrected', `${event.name}: ${s.studentNumber}: ${reason}`);
+  audit(db, user, 'baseline.corrected', `${event.name}: ${s.studentNumber}: ${reason}`, buildingId(event));
   return p;
 }
 function eventForUser(event, user) {
@@ -438,13 +482,15 @@ function eventSummary(db, eventId, user) {
     additional: people.filter(p => !p.expected && p.safe).length
   };
 }
-function snapshot(db, user) {
+function snapshot(db, user, selectedBuilding = 'cics') {
+  db = buildingScope(db, selectedBuilding);
   const active = db.events.find(e => e.status === 'active');
   const classes = db.classes.filter(c => c.date === day() && c.status !== 'archived' && (user.role === 'admin' || user.blockIds.includes(c.blockId)));
   const classIds = new Set(classes.map(c => c.id));
   const activeSummary = active ? eventSummary(db, active.id, user) : null;
   return {
     user: publicUser(user),
+    buildingId: selectedBuilding,
     blocks: db.blocks,
     rooms: db.rooms,
     students: db.students.filter(s => user.role === 'admin' || s.active).map(({
@@ -452,7 +498,7 @@ function snapshot(db, user) {
       qrToken,
       ...s
     }) => s),
-    closedSessions: user.role === 'admin' ? db.classes.filter(c => c.status === 'closed') : [],
+    closedSessions: user.role === 'admin' ? db.classes.filter(c => c.status === 'closed' || c.status === 'open' && c.date < day()) : [],
     classes: classes.map(c => {
       if (user.role === 'admin') return c;
       const {userId, ...visible} = c;
@@ -468,8 +514,8 @@ function snapshot(db, user) {
       } = e.id === active?.id ? activeSummary : eventSummary(db, e.id, user);
       return summary;
     }),
-    reps: user.role === 'admin' ? db.users.filter(u => u.role === 'rep').map(publicUser) : [],
-    audit: user.role === 'admin' ? db.audit.slice().sort((a, b) => b.time.localeCompare(a.time)).slice(0, 80) : [],
+    reps: user.role === 'admin' ? db.users.filter(u => u.role === 'rep' && u.blockIds.some(id => db.blocks.some(block => block.id === id))).map(publicUser) : [],
+    audit: user.role === 'admin' ? db.audit.filter(row => (row.buildingId || 'cics') === selectedBuilding).slice().sort((a, b) => b.time.localeCompare(a.time)).slice(0, 80) : [],
     directoryVersion: require('./offline-directory').directoryVersion(db, user.role === 'admin'),
     offlineDirectoryVersion: require('./offline-directory').directoryVersion(db),
     serverTime: now(),
@@ -478,6 +524,11 @@ function snapshot(db, user) {
 }
 module.exports = {
   TABLES,
+  BUILDING_IDS,
+  buildingId,
+  validBuilding,
+  buildingScope,
+  protectExpectedStudent,
   Fault,
   need,
   text,

@@ -65,14 +65,14 @@ test('installed shell contains all app dependencies and reloads offline without 
     return response === undefined ? undefined : await response;
   };
   assert.equal((await dispatch('/', 'navigate')).url, '/index.html');
-  assert.equal((await dispatch('/js/offline-controller.js?v=55-building-scope')).url, '/js/offline-controller.js?v=55-building-scope');
+  assert.equal((await dispatch('/js/offline-controller.js?v=56-logic-hardening')).url, '/js/offline-controller.js?v=56-logic-hardening');
   assert.equal((await dispatch('/socket.io/socket.io.min.js')).url, '/socket.io/socket.io.min.js');
   assert.equal((await dispatch('/assets/alangilan-campus-2010.jpg')).url, '/assets/alangilan-campus-2010.jpg');
   assert.equal(await dispatch('/api/offline'), undefined);
   assert.equal(await dispatch('/api/session'), undefined);
   assert.equal(await dispatch('/health'), undefined);
   assert.equal(await dispatch('/socket.io/?transport=polling'), undefined);
-  assert.equal(await dispatch('/scanner.html', 'navigate'), undefined);
+  assert.equal((await dispatch('/scanner.html', 'navigate')).url, '/scanner.html');
   assert.equal(await dispatch('/school-login.html', 'navigate'), undefined);
   online = true;
   status = 503;
@@ -83,6 +83,6 @@ test('installed shell contains all app dependencies and reloads offline without 
   status = 200;
   const before = network.length;
   online = true;
-  await dispatch('/app.js?v=55-building-scope');
+  await dispatch('/app.js?v=56-logic-hardening');
   assert.equal(network.length, before, 'unchanged versioned code does not download on reopening');
 });

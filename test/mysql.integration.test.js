@@ -85,7 +85,7 @@ test('real MySQL: 2,840 students, concurrent batches, scoped reads and rollback'
     const store = new MysqlStore(pool);
     const db = D.baseDb({demo: true, password: 'SafeTapDemo123!'});
     const operator = db.users.find(user => user.role === 'rep');
-    db.blocks = Array.from({length:71}, (_, index) => ({id:randomUUID(), program:index < 53 ? 'IT' : 'CS', code:String(index + 1), term:'Test term'}));
+    db.blocks = Array.from({length:71}, (_, index) => ({id:randomUUID(), program:index < 53 ? 'IT' : 'CS', code:String(index + 1), term:'Test term', buildingId:'cics'}));
     operator.blockIds = [db.blocks[0].id];
     db.students = Array.from({length: 2840}, (_, index) => ({
       id: randomUUID(), name: `Student ${index}`, studentNumber: `TEST-${index}`,

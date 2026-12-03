@@ -7,7 +7,7 @@ const D=require('../src/domain');
 const {verifyPassword}=require('../src/security');
 const {mountSchoolAuth}=require('../src/school-auth');
 const {request}=require('./helpers/request');
-function setup(googleClaims = {}) {
+function setup(googleClaims = {}, sendEmail) {
  const store=new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));
  const user=store.db.users.find(u=>u.role==='admin'), app=express(), sent=[];
  app.use(express.json());
@@ -15,7 +15,7 @@ function setup(googleClaims = {}) {
   authenticate:async req=>{D.need(req.headers['x-admin']==='yes','Sign in.',401);return {user,session:{csrf:'test-csrf'}};},
   originOK:req=>!req.headers.origin || req.headers.origin==='https://spartap.example',
   issueSession:async(req,res,u,redirect)=>redirect?res.redirect('/'):res.json({userId:u.id}),
-  sendEmail:async(email,code)=>sent.push({email,code}),
+  sendEmail:sendEmail || (async(email,code)=>sent.push({email,code})),
   verifyGoogle:async(code,flow)=>({email:'staff@g.batstate-u.edu.ph',sub:code,hd:'g.batstate-u.edu.ph',email_verified:true,nonce:flow.nonce,...googleClaims})});
  app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
  const req=async(path,body,headers={})=>{const r=await request(app,{path:'/api/auth/'+path,method:body?'POST':'GET',headers,body});return {...r,data:r.body.startsWith('{')?JSON.parse(r.body):null};};
@@ -148,4 +148,38 @@ test('Google browser failures return to sign-in with distinct retry reasons and 
  assert.equal(incomplete.headers.location,'/school-login.html?oauth_error=incomplete');
  const json=await req('google/callback?state=invalid');
  assert.equal(json.status,403);assert.match(json.data.error,/verification failed/);
+});
+
+test('delivery failure restores daily allowance but preserves resend cooldown and network limits', async()=>{
+ const {req,link,repo}=setup({},async()=>{throw Error('Provider unavailable');});
+ await link();
+ const email='staff@g.batstate-u.edu.ph';
+ assert.equal((await req('otp/request',{email})).status,502);
+ assert.equal((await req('otp/request',{email})).status,429);
+ const state=await repo(s=>structuredClone(s));
+ assert.equal(state.limits['email:'+email].count,0);
+ assert.equal(Object.values(state.limits).find(row=>row.burst).burst,1);
+ assert.equal(state.pending['login:'+email],undefined);
+});
+
+test('older delivery failure preserves a newer challenge and its quota', async t=>{
+ const email='staff@g.batstate-u.edu.ph';
+ let begin, fail, sentCode, calls=0;
+ const started=new Promise(resolve=>{begin=resolve;});
+ const {req,link,repo}=setup({},async (_email,code)=>{
+  if (++calls===1) {begin();return new Promise((_resolve,reject)=>{fail=reject;});}
+  sentCode=code;
+ });
+ await link();
+ const clock=Date.now();
+ t.mock.method(Date,'now',()=>clock);
+ const older=req('otp/request',{email});
+ await started;
+ Date.now.mock.mockImplementation(()=>clock+61000);
+ const newer=await req('otp/request',{email});
+ assert.equal(newer.status,200);
+ fail(Error('Provider failure'));
+ assert.equal((await older).status,502);
+ assert.equal(await repo(s=>s.limits['email:'+email].count),1);
+ assert.equal((await req('otp/verify',{email,challenge:newer.data.challenge,code:sentCode})).status,200);
 });

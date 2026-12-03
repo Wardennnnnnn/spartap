@@ -165,6 +165,7 @@ async function api(url, body) {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'X-Building-Id': state.building || 'cics',
         ...(state.csrf ? {
           'X-CSRF-Token': state.csrf
         } : {})
@@ -290,6 +291,7 @@ async function clearSession() {
 }
 async function refresh(renderPage = true) {
   const generation = sessionGeneration;
+  const selectedBuilding = state.building;
   try {
     // An offline reload restores local data but never persists a CSRF token.
     // Recover the current session before uploading the device queue.
@@ -303,9 +305,9 @@ async function refresh(renderPage = true) {
     const previousEventId = state.data?.active?.event.id;
     const previousConfig = state.config;
     state.config = await api('/config');
-    const knownVersion = state.data?.user.id === state.user?.id ? state.data.directoryVersion : null;
-    const next = await api('/state' + (knownVersion ? '?directoryVersion=' + encodeURIComponent(knownVersion) : ''));
-    if (generation !== sessionGeneration) return;
+    const knownVersion = state.data?.user.id === state.user?.id && (state.data.buildingId || 'cics') === selectedBuilding ? state.data.directoryVersion : null;
+    const next = await api('/state?buildingId=' + encodeURIComponent(selectedBuilding) + (knownVersion ? '&directoryVersion=' + encodeURIComponent(knownVersion) : ''));
+    if (generation !== sessionGeneration || selectedBuilding !== state.building) return;
     state.data = {...next, students: next.students || state.data?.students, blocks: next.blocks || state.data?.blocks};
     state.data.students = SafeTapDirectory.sort(state.data.students, state.data.blocks);
     state.user = state.data.user;
@@ -488,6 +490,7 @@ async function action(el) {
     render();
     $('#building-overview')?.scrollIntoView?.({block: 'start'});
     $('#building-picker')?.focus?.({preventScroll: true});
+    if (state.online && navigator.onLine) await refresh();
     return;
   }
   if (a === 'floor') {
@@ -514,7 +517,10 @@ async function action(el) {
   }
   if (a === 'scanner-access') {
     const status = await api('/scanner/status');
-    return modal('Scanner access', '', `<p>${esc(({active:'Active',inactive:'Inactive',expired:'Expired',unregistered:'Not registered'})[status.status] || 'Not registered')}${status.expiresAt ? ' · Expires ' + fmt(status.expiresAt) : ''}</p><div class="actions"><a class="btn" href="/scanner.html">Open scanner</a>${status.status !== 'unregistered' ? btn('Disconnect scanner', 'disconnect-scanner', 'danger') : ''}</div>`);
+    return modal('Scanner access', status.transferNeeded ? 'Another browser is registered. Transfer only when replacing your scanner.' : '', `<p>${esc(({active:'Active',inactive:'Inactive',expired:'Expired',unregistered:'Not registered'})[status.status] || 'Not registered')}${status.expiresAt ? ' · Expires ' + fmt(status.expiresAt) : ''}</p><div class="actions"><a class="btn" href="/scanner.html">Open scanner</a>${status.transferNeeded ? btn('Transfer scanner here', 'transfer-scanner', 'primary') : ''}${status.status !== 'unregistered' ? btn('Disconnect scanner', 'disconnect-scanner', 'danger') : ''}</div>`);
+  }
+  if (a === 'transfer-scanner') {
+    return formModal('Transfer scanner', 'The previously registered browser will lose scanner access.', 'transfer-scanner', '<label class="checkbox-label"><input type="checkbox" required>Register this browser as my scanner.</label>');
   }
   if (a === 'disconnect-scanner') {
     await api('/scanner/revoke', {});
@@ -525,7 +531,7 @@ async function action(el) {
   if (a === 'manage-sessions') {
     if (state.user.role !== 'admin') return;
     const sessions = state.data.closedSessions || [];
-    return formModal('Manage sessions', 'Archive closed sessions. Attendance history is retained.', 'archive-sessions', sessions.length ? sessions.map(session => `<label class="checkbox-label"><input type="checkbox" name="ids" value="${esc(session.id)}">${esc(blockName(session.blockId))} · ${esc(session.date)} · ${esc(roomName(session.roomId))}</label>`).join('') : empty('No closed sessions', ''));
+    return formModal('Manage sessions', 'Archive closed or outdated sessions. Attendance history is retained.', 'archive-sessions', sessions.length ? sessions.map(session => `<label class="checkbox-label"><input type="checkbox" name="ids" value="${esc(session.id)}">${esc(blockName(session.blockId))} · ${esc(session.date)} · ${esc(roomName(session.roomId))}${session.status === 'open' ? ' · Outdated open session' : ''}</label>`).join('') : empty('No sessions to archive', ''));
   }
   if (a === 'refresh') return refresh();
   if (a === 'start-event' || a === 'start-emergency') {
@@ -578,7 +584,11 @@ async function action(el) {
   }
   if (a === 'discard-item') return formModal('Remove saved record', 'Resolve the student’s attendance before removing this unsent record.', 'discard', `<input type="hidden" name="id" value="${id}"><label class="checkbox-label"><input type="checkbox" required>Discard this record from this device.</label>`);
   if (a === 'report') {
-    state.report = await api(`/events/${id}`);
+    const buildingId = state.building || 'cics';
+    const eventId = id;
+    const report = await api(`/events/${eventId}`);
+    if (state.building !== buildingId || state.data?.buildingId !== buildingId || report.event?.id !== eventId) return;
+    state.report = report;
     state.page = 'history';
     return render();
   }
@@ -642,6 +652,7 @@ async function submit(form) {
   const type = form.dataset.form,
     f = new FormData(form),
     body = Object.fromEntries(f.entries());
+  const reportContext = state.report ? {buildingId:state.building || 'cics',eventId:state.report.event.id} : null;
   if (type === 'login') {
     await updateQueue(rows => rows);
     const result = await api('/login', body);
@@ -681,6 +692,12 @@ async function submit(form) {
     await updateQueue(rows => rows.filter(row => row.submissionId !== body.id));
     $('#modal').close();
     return render();
+  }
+  if (type === 'transfer-scanner') {
+    await api('/scanner/register', {confirmTransfer:true});
+    $('#modal').close();
+    toast('Scanner transferred to this browser.');
+    return;
   }
   if (type === 'archive-sessions') {
     const ids = f.getAll('ids');
@@ -730,7 +747,10 @@ async function submit(form) {
   } else await api(route, body);
   $('#modal').close();
   await refresh(false);
-  if (state.report) state.report = await api(`/events/${state.report.event.id}`);
+  if (reportContext && state.building === reportContext.buildingId && state.data?.buildingId === reportContext.buildingId && state.report?.event.id === reportContext.eventId) {
+    const refreshedReport = await api(`/events/${reportContext.eventId}`);
+    if (state.building === reportContext.buildingId && state.data?.buildingId === reportContext.buildingId && state.report?.event.id === reportContext.eventId) state.report = refreshedReport;
+  }
   render();
   toast('Saved.');
 }
@@ -893,6 +913,7 @@ async function boot() {
           user: saved.user,
           data: saved.data,
           config: saved.config,
+          building: saved.data?.buildingId || 'cics',
           online: false
         });
         render();

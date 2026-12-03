@@ -3,7 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('../src/domain');
 const {schema} = require('../src/schema');
-const {snapshot, validateSnapshot, importSnapshot, checksum} = require('../src/migration');
+const {snapshot, validateSnapshot, importSnapshot, checksum, legacyChecksum} = require('../src/migration');
 
 function directory() {
   const db = D.baseDb({demo: true, password: 'SafeTapDemo123!'});
@@ -20,6 +20,8 @@ function fakePool({populated = false, failStudent = false} = {}) {
     async query(sql) {
       operations.push(sql);
       if (sql === "SHOW COLUMNS FROM users LIKE 'authEpoch'") return [[{Field:'authEpoch'}]];
+      if (/^SHOW COLUMNS FROM (blocks|rooms|events|audit) LIKE 'buildingId'$/.test(sql)) return [[{Field:'buildingId'}]];
+      if (sql === 'SHOW INDEX FROM blocks') return [['buildingId','program','code','term'].map((Column_name,i)=>({Key_name:'buildingId',Non_unique:0,Seq_in_index:i+1,Column_name}))];
       if (sql === 'SHOW COLUMNS FROM scanner_devices') return [Array.from(deviceColumns, Field => ({Field}))];
       const added = sql.match(/^ALTER TABLE scanner_devices ADD COLUMN (lastSeen|expiresAt) BIGINT DEFAULT NULL$/);
       if (added) deviceColumns.add(added[1]);
@@ -93,6 +95,19 @@ test('migration rejects damaged exports, duplicate IDs/UIDs, and missing block r
   db.users[1].blockIds = [db.blocks[0].id];
   db.students[1].id = db.students[0].id;
   assert.throws(() => snapshot(db), /Duplicate ID/);
+});
+
+test('legacy v1 directories validate against their original checksum and default to CICS', () => {
+  const legacy = snapshot(directory());
+  for (const table of ['blocks','rooms']) for (const row of legacy.tables[table]) delete row.buildingId;
+  legacy.checksum = legacyChecksum(legacy.tables);
+  const restored = validateSnapshot(legacy);
+  assert(restored.tables.blocks.every(row=>row.buildingId==='cics'));
+  assert(restored.tables.rooms.every(row=>row.buildingId==='cics'));
+  assert.equal(restored.checksum,checksum(restored.tables));
+  const multi = directory();
+  multi.blocks.push({...multi.blocks[0],id:'second-building-block',buildingId:'steer'});
+  assert.doesNotThrow(()=>snapshot(multi));
 });
 
 test('dry run is read-only; populated targets are refused before schema or data changes', async () => {

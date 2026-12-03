@@ -18,12 +18,14 @@ const schema = {
   },
   blocks: {
     id: S,
+    buildingId: "VARCHAR(40) NOT NULL DEFAULT 'cics'",
     program: T,
     code: T,
     term: S
   },
   rooms: {
     id: S,
+    buildingId: "VARCHAR(40) NOT NULL DEFAULT 'cics'",
     name: S,
     floor: 'INT',
     monitored: B,
@@ -57,6 +59,7 @@ const schema = {
   },
   events: {
     id: S,
+    buildingId: "VARCHAR(40) NOT NULL DEFAULT 'cics'",
     name: S,
     area: S,
     type: T,
@@ -106,12 +109,13 @@ const schema = {
     actor: S,
     action: S,
     detail: 'TEXT',
+    buildingId: "VARCHAR(40) NOT NULL DEFAULT 'cics'",
     time: T
   }
 };
 const extra = {
   users: ['UNIQUE KEY (`username`)'],
-  blocks: ['UNIQUE KEY (`program`,`code`,`term`)'],
+  blocks: ['UNIQUE KEY (`buildingId`,`program`,`code`,`term`)'],
   students: ['UNIQUE KEY (`studentNumber`)', 'UNIQUE KEY (`nfcUid`)', 'UNIQUE KEY (`qrToken`)', 'FOREIGN KEY (`blockId`) REFERENCES `blocks` (`id`)'],
   classes: ['FOREIGN KEY (`blockId`) REFERENCES `blocks` (`id`)', 'FOREIGN KEY (`roomId`) REFERENCES `rooms` (`id`)'],
   attendance: ['UNIQUE KEY (`classId`,`studentId`)', 'FOREIGN KEY (`classId`) REFERENCES `classes` (`id`)', 'FOREIGN KEY (`studentId`) REFERENCES `students` (`id`)'],

@@ -1,14 +1,14 @@
 'use strict';
 
-const VERSION = 'safetap-shell-v55-building-scope';
-const BUILD = '55-building-scope';
+const VERSION = 'safetap-shell-v56-logic-hardening';
+const BUILD = '56-logic-hardening';
 const SCRIPTS = [
   '/theme.js', '/app.js', '/js/device-store.js', '/js/assets.js',
-  '/js/registrations.js', '/js/student-directory.js', '/js/scanners.js', '/js/offline-controller.js', '/js/views.js'
+  '/js/emergency-scanner.js', '/js/registrations.js', '/js/student-directory.js', '/js/scanners.js', '/js/offline-controller.js', '/js/views.js'
 ];
 const SHELL = [
-  '/index.html',
-  ...[...SCRIPTS, '/styles.css', '/fonts.css'].map(file => `${file}?v=${BUILD}`),
+  '/index.html', '/scanner.html',
+  ...[...SCRIPTS, '/styles.css', '/scanner.css', '/fonts.css'].map(file => `${file}?v=${BUILD}`),
   '/assets/fonts/OpenSans-Regular.ttf', '/assets/fonts/OpenSans-Semibold.ttf',
   '/assets/fonts/OpenSans-Bold.ttf', '/manifest.webmanifest', '/assets/spartap-icon.svg', '/assets/spartap-icon-192.png', '/assets/spartap-icon-512.png', '/assets/alangilan-campus-2010.jpg',
   '/assets/cics-floorplan.png', '/socket.io/socket.io.min.js'
@@ -18,7 +18,11 @@ const SHELL_PATHS = new Set(SHELL.map(file => file.split('?')[0]));
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION)
-    .then(cache => cache.addAll(SHELL))
+    .then(async cache => {
+      await cache.addAll(SHELL);
+      // QR is optional; NFC and offline records remain available without it.
+      try { await cache.addAll(['/vendor/html5-qrcode.min.js']); } catch {}
+    })
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
@@ -44,9 +48,10 @@ self.addEventListener('fetch', event => {
     url.pathname.startsWith('/api/') || url.pathname === '/health' || socketTransport) return;
 
   if (event.request.mode === 'navigate') {
-    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
+    if (!['/', '/index.html', '/scanner.html'].includes(url.pathname)) return;
+    const entry = url.pathname === '/scanner.html' ? '/scanner.html' : '/index.html';
     event.respondWith((async () => {
-      const shell = await caches.match('/index.html');
+      const shell = await caches.match(entry);
       try {
         const response = await fetch(event.request);
         return shell && gatewayUnavailable(response.status) ? shell : response;

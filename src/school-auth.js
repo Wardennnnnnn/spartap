@@ -99,6 +99,8 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
  route('post','/api/auth/representatives',async (req,res)=>{
   const actor=await admin(req), email=normalize(req.body.email);
   D.need(otpEnabled,'Configure school email codes before creating an email account.',503);
+  const scoped = D.buildingScope(await store.read(['users','blocks']),req.buildingId || 'cics');
+  D.need(Array.isArray(req.body.blockIds) && req.body.blockIds.every(id=>scoped.blocks.some(block=>block.id===id)), 'Assign the representative within the selected building.',403);
   const result=await repo.withStoreTransaction(async (s,db)=>{
    const existing=db ? db.users.find(u=>u.username===email) : await store.findUser('username',email);
    D.need(!s.links[email] && !existing,'School email already has an account.',409);
@@ -114,14 +116,17 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
   res.json(result);
  });
  route('get','/api/auth/links',async (req,res) => {
-  await admin(req);
-  const db = await store.read(['users']);
-  const links = Object.entries(await repo.readLinks()).map(([email,v])=>({email,userId:v.userId}));
-  res.json({links,users:db.users.map(u=>({id:u.id,name:u.name,username:u.username,active:u.active}))});
+  const actor=await admin(req);
+  const db = D.buildingScope(await store.read(['users','blocks']),req.buildingId || 'cics');
+  const allowed = new Set([actor.id,...db.users.filter(u=>u.role==='rep'&&u.blockIds.some(id=>db.blocks.some(block=>block.id===id))).map(u=>u.id)]);
+  const links = Object.entries(await repo.readLinks()).filter(([,v])=>allowed.has(v.userId)).map(([email,v])=>({email,userId:v.userId}));
+  res.json({links,users:db.users.filter(u=>allowed.has(u.id)).map(u=>({id:u.id,name:u.name,username:u.username,active:u.active}))});
  });
  route('post','/api/auth/links',async (req,res) => {
-  await admin(req); const email=normalize(req.body.email), user=await store.findUser('id',req.body.userId);
+  const actor=await admin(req); const email=normalize(req.body.email), user=await store.findUser('id',req.body.userId);
   D.need(user, 'Account not found.',404);
+  const scoped = D.buildingScope(await store.read(['users','blocks']),req.buildingId || 'cics');
+  D.need(user.id===actor.id || user.role==='rep' && user.blockIds.some(id=>scoped.blocks.some(block=>block.id===id)), 'Account belongs to another building.',403);
   await repo(s => {
    if(req.body.remove === true) { D.need(s.links[email]?.userId===user.id,'Email mapping does not match.'); delete s.links[email]; }
    else {
@@ -159,7 +164,11 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
      const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:`SparTap <${senderAddress}>`,to:[email],subject:purpose==='reset'?'SparTap password reset code':'SparTap sign-in code',text:`Your SparTap ${purpose==='reset'?'password reset':'sign-in'} code is ${code}.\nExpires in 10 minutes. Do not share this code. If you did not request it, ignore this email.`}),signal:AbortSignal.timeout(15000)});
      D.need(response.ok,'Email delivery failed. Request a new code later.',502);
     }
-   } catch(error) { await repo(s=>{if(s.pending[pendingKey]?.challenge===digest(challenge)) delete s.pending[pendingKey];});throw new D.Fault('Email delivery failed. Request a new code later.',502); }
+   } catch(error) { await repo(s=>{
+     if(s.pending[pendingKey]?.challenge===digest(challenge)) delete s.pending[pendingKey];
+     const limit=s.limits['email:'+email];
+     if(limit?.day===day) limit.count=Math.max(0,limit.count-1);
+    });throw new D.Fault('Email delivery failed. Request a new code later.',502); }
   }
   res.json({challenge,message:'If your email is approved, a code has been sent. Check your inbox and spam.'});
  });
@@ -178,7 +187,7 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
   D.need(userId,'Invalid, expired, or locked code. Request a new code.',401);
   const user=await store.findUser('id',userId);D.need(user?.active,'Account inactive.',403);
   if(purpose==='reset') {
-   await store.transact(db=>{const target=db.users.find(u=>u.id===userId && u.active);D.need(target,'Account inactive.',403);target.passwordHash=hashPassword(req.body.password);D.audit(db,target,'password.reset','School email verification');});
+   await store.transact(db=>{const target=db.users.find(u=>u.id===userId && u.active);D.need(target,'Account inactive.',403);target.passwordHash=hashPassword(req.body.password);const block=target.role==='rep'?db.blocks.find(row=>target.blockIds.includes(row.id)):null;D.audit(db,target,'password.reset','School email verification',D.buildingId(block));});
    // Existing sessions fail password-bound proof checks. Leave TTL cleanup to
    // the session store so a concurrent NEW-password sign-in stays valid.
    return res.json({ok:true,message:'Password updated. Sign in with your new password.'});

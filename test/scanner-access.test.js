@@ -21,19 +21,20 @@ test('scanner registration, replacement, limited access and revocation', async t
  const status=data(await req('/scanner/status',session+'; '+phone));
  assert.equal(status.status,'active');assert.equal(status.registered,true);assert.equal(status.thisBrowser,true);
  assert.equal(Date.parse(status.expiresAt)-Date.parse(status.lastSeen),365*86400000);
- assert.deepEqual(data(await req('/scanner/status',session)),{...status,thisBrowser:false});
+ assert.deepEqual(data(await req('/scanner/status',session)),{...status,thisBrowser:false,transferNeeded:true});
  assert.equal((await req('/scanner/status',phone)).status,401);
  const access = await req('/scanner',phone);
  assert.equal(access.status,200);
  assert.equal((await req('/state',phone)).status,401);
  assert.equal((await req('/scanner/checkin',phone,{method:'qr',credential:'invalid',eventId:'none',submissionId:'test-submission'},data(access).csrf)).status,409);
- const second = await req('/scanner/register',session,{},csrf);
+ assert.equal((await req('/scanner/register',session,{},csrf)).status,409);
+ const second = await req('/scanner/register',session,{confirmTransfer:true},csrf);
  assert.equal((await req('/scanner',phone)).status,401);
  const replacement = cookie(second);
  assert.equal((await req('/scanner',replacement)).status,200);
  assert.equal((await req('/scanner/revoke',session,{},csrf)).status,200);
  assert.equal((await req('/scanner',replacement)).status,401);
- assert.deepEqual(data(await req('/scanner/status',session+'; '+replacement)),{registered:false,thisBrowser:false,status:'unregistered',lastSeen:null,expiresAt:null});
+ assert.deepEqual(data(await req('/scanner/status',session+'; '+replacement)),{registered:false,thisBrowser:false,transferNeeded:false,status:'unregistered',lastSeen:null,expiresAt:null});
 });
 test('scanner exposes minimal event metadata and shared browser replacement does not leave phantom devices', async t => {
  const store = new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));
@@ -46,13 +47,17 @@ test('scanner exposes minimal event metadata and shared browser replacement does
  await store.transact(db=>D.startEvent(db,db.users[0],{name:'Drill',area:'Assembly',type:'drill'}));
  const access=data(await req('/scanner',oldPhone));
  assert.deepEqual(Object.keys(access.event).sort(),['id','name','area','type','startedAt'].sort());
- const second=await req('/scanner/register',rep+'; '+oldPhone,{},repCsrf),repPhone=cookie(second);
+ const repeatLogin=await req('/login',oldPhone,{username:'repit',password:'SafeTapDemo123!'});
+ assert.equal([repeatLogin.headers['set-cookie']].flat().some(c=>c.startsWith('spartap_scanner=')),false);
+ assert.equal((await req('/scanner',oldPhone)).status,200);
+ assert.equal((await req('/scanner/register',rep+'; '+oldPhone,{},repCsrf)).status,409);
+ const second=await req('/scanner/register',rep+'; '+oldPhone,{confirmTransfer:true},repCsrf),repPhone=cookie(second);
  assert.equal((await req('/scanner',oldPhone)).status,401);
  assert.equal(data(await req('/scanner/devices',admin)).devices.length,1);
  assert.equal(data(await req('/scanner',repPhone)).userId,data(repLogin).user.id);
  const newerAdmin=await req('/scanner/register',admin,{},adminCsrf),newAdminPhone=cookie(newerAdmin);
  // A stale A cookie must not revoke A's newer registration on another browser.
- await req('/scanner/register',rep+'; '+oldPhone,{},repCsrf);
+ await req('/scanner/register',rep+'; '+oldPhone,{confirmTransfer:true},repCsrf);
  assert.equal((await req('/scanner',newAdminPhone)).status,200);
  assert.equal(data(await req('/scanner/devices',admin)).devices.length,2);
  let options;
@@ -65,8 +70,33 @@ test('scanner exposes minimal event metadata and shared browser replacement does
  assert.equal(summary.eventId,a.event.id);assert.ok(summary.additional >= 1);
  assert.ok(summary.sections.length);assert.equal('people' in summary,false);
  assert.equal((await req('/scanner/summary')).status,401);
+ await store.transact(db=>{
+  db.events.unshift({...db.events[0],id:'other-building-event',buildingId:'other'});
+  db.blocks.push({...db.blocks[0],id:'other-block',buildingId:'other'});
+  db.students.push({...student,id:'other-student',blockId:'other-block'});
+ });
+ const pack=data(await req('/scanner/pack',newAdminPhone));
+ assert.equal(pack.students.some(row=>row.id==='other-student'),false);
+ assert.equal(data(await req('/scanner',newAdminPhone)).event.id,a.event.id);
+ assert.equal(data(await req('/scanner/summary',newAdminPhone)).eventId,a.event.id);
+ assert.equal((await req('/scanner/checkin',newAdminPhone,{method:'qr',credential:student.qrToken,eventId:'other-building-event',submissionId:'other-event-test'},a.csrf)).status,409);
+ assert.equal(pack.event.id,a.event.id);
+ assert.ok(Math.abs(Date.parse(pack.expiresAt)-Date.parse(pack.preparedAt)-12*3600000)<1000);
+ const entry=pack.students.find(row=>row.id===student.id);
+ assert.equal(entry.qrHash,require('node:crypto').createHash('sha256').update(student.qrToken).digest('hex'));
+ assert.equal(JSON.stringify(pack).includes(student.qrToken),false);
+ const capturedAt=D.now();
+ await store.transact(db=>{const event=db.events.find(row=>row.id===a.event.id);event.status='closed';event.endedAt=D.now();});
  const retried=await req('/scanner/checkin',newAdminPhone,{method:'qr',credential:student.qrToken,eventId:a.event.id,submissionId:'scoped-arrival-test'},a.csrf);
  assert.deepEqual(data(retried),data(check));
+ const other=store.db.students.find(s=>s.id!==student.id);
+ const lateBody={method:'qr',credential:other.qrToken,studentId:other.id,eventId:a.event.id,submissionId:'late-device-checkin'};
+ assert.equal((await req('/scanner/checkin',newAdminPhone,lateBody,a.csrf)).status,409);
+ const late=await req('/scanner/checkin',newAdminPhone,{...lateBody,capturedAt},a.csrf);
+ assert.equal(data(late).status,'review');
+ assert.equal(store.db.checkins.find(c=>c.studentId===other.id).capturedAt,capturedAt);
+ assert.deepEqual(data(await req('/scanner/pack',newAdminPhone)).students,[]);
+ assert.equal((await req('/scanner/pack')).status,401);
 });
 test('representative login enrolls browser and scanner survives logout only for active evacuations', async t => {
  const store=new MemoryStore(D.baseDb({demo:true,password:'SafeTapDemo123!'}));

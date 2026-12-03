@@ -465,7 +465,9 @@ test('offline NFC identifies the student, persists the scan, and uploads once', 
   assert.equal(D.eventSummary(e.db, e.event.id).safe, 1);
   await e.run('record({method:"nfc",credential:"04AABBCC"})');
   assert.equal(D.eventSummary(e.db, e.event.id).safe, 1);
-  assert(e.node('#scan-result').innerHTML.includes('Already recorded'));
+  // A repeat after the first upload is deliberately sent again so the server
+  // can honor a later administrative void rather than trusting a local cache.
+  assert(e.node('#scan-result').innerHTML.includes('Saved on this device'));
 });
 
 test('NFC reader stops on method changes and ignores scans after leaving the page', async () => {

@@ -36,6 +36,12 @@ async function loadScanData(conn, scans, userId, decode) {
     const where = `eventId IN (${events.map(() => '?').join(',')}) AND studentId IN (${students.map(() => '?').join(',')})`;
     for (const table of ['participants', 'checkins']) await select(table, where, [...events, ...students]);
   }
+  const previousCheckIds = [...new Set(db.submissions.map(submission => submission.result?.checkinId).filter(Boolean))];
+  if (previousCheckIds.length) {
+    const [rows] = await conn.query(`SELECT * FROM checkins WHERE id IN (${previousCheckIds.map(() => '?').join(',')})`, previousCheckIds);
+    const known = new Set(db.checkins.map(check => check.id));
+    db.checkins.push(...rows.map(row => decode('checkins', row)).filter(check => !known.has(check.id)));
+  }
   return db;
 }
 

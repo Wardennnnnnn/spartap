@@ -276,13 +276,14 @@ test('offline credentials reassigned before sync cannot mark a different student
     assert.equal(result.studentId, other.id);
   }
 });
-test('block transfer cannot strand attendance in an open class', () => {
+test('student transfer is blocked while expected in an active evacuation', () => {
   const f = eventFixture(), target = f.db.blocks.find(b => b.id !== f.student.blockId), originalBlock = f.student.blockId;
   const update = {...f.student, blockId: target.id};
-  assert.throws(() => D.saveStudent(f.db, f.admin, update), /Remove this student/);
+  assert.throws(() => D.saveStudent(f.db, f.admin, update), /expected status|Remove this student/);
   assert.equal(f.student.blockId, originalBlock);
-  const attendance = f.db.attendance.find(a => a.studentId === f.student.id);
-  attendance.present = false;
+  // An administrator first resolves the student's evacuation status.
+  f.db.participants.find(person => person.studentId === f.student.id).expected = false;
+  f.db.attendance.find(a => a.studentId === f.student.id).present = false;
   D.saveStudent(f.db, f.admin, update);
   assert.equal(f.student.blockId, target.id);
   assert.equal(f.db.participants[0].blockId, originalBlock);

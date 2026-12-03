@@ -5,6 +5,9 @@ test('registered scanner renders and switches methods without overflow', async (
   page.on('pageerror', error => errors.push(error.message));
   const login = await page.request.post('/api/login', {data: {username: 'repit', password: 'SafeTapDemo123!'}});
   expect(login.ok()).toBeTruthy();
+  const session = await login.json();
+  const registration = await page.request.post('/api/scanner/register', {headers:{'X-CSRF-Token':session.csrf},data:{confirmTransfer:true}});
+  expect(registration.ok()).toBeTruthy();
   await page.goto('/scanner.html');
   await expect(page.locator('#event')).toContainText('Browser test evacuation');
   await expect(page.locator('#counts')).toContainText('accounted for');
@@ -30,6 +33,7 @@ test('unregistered browser sees setup without scanner controls', async ({page}) 
 test('registered scanner can disconnect while signed out',async({page})=>{
  const login=await page.request.post('/api/login',{data:{username:'repit',password:'SafeTapDemo123!'}});
  const session=await login.json();
+ await page.request.post('/api/scanner/register',{headers:{'X-CSRF-Token':session.csrf},data:{confirmTransfer:true}});
  await page.request.post('/api/logout',{headers:{'X-CSRF-Token':session.csrf},data:{}});
  await page.goto('/scanner.html');
  await expect(page.locator('#revoke')).toBeVisible();

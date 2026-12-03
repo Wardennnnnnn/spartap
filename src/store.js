@@ -62,21 +62,21 @@ class MysqlStore {
     this.pool = pool;
     this.sessions = new MysqlSessionStore(pool);
   }
-  async scannerEvent() {
-    const [rows] = await this.pool.query("SELECT id, name, area, type, startedAt FROM events WHERE status='active' LIMIT 1");
+  async scannerEvent(selected = 'cics') {
+    const [rows] = await this.pool.query("SELECT id, name, area, type, startedAt, buildingId FROM events WHERE status='active' AND COALESCE(buildingId,'cics')=? LIMIT 1", [selected]);
     return rows[0] || null;
   }
-  async scannerSummary() {
+  async scannerSummary(selected = 'cics') {
     // One snapshot of the current event. A left join retains drills with no participants.
     const [rows] = await this.pool.query(`
       SELECT e.id AS eventId, p.blockId AS id, MIN(p.blockLabel) AS label,
         COUNT(CASE WHEN p.expected THEN 1 END) AS total,
         COUNT(CASE WHEN p.expected AND c.status = 'confirmed' THEN 1 END) AS safe,
         COUNT(CASE WHEN NOT p.expected AND c.status = 'confirmed' THEN 1 END) AS additional
-      FROM (SELECT id FROM events WHERE status = 'active' LIMIT 1) AS e
+      FROM (SELECT id FROM events WHERE status = 'active' AND COALESCE(buildingId,'cics')=? LIMIT 1) AS e
       LEFT JOIN participants AS p ON p.eventId = e.id
       LEFT JOIN checkins AS c ON c.eventId = p.eventId AND c.studentId = p.studentId
-      GROUP BY e.id, p.blockId ORDER BY label, id`);
+      GROUP BY e.id, p.blockId ORDER BY label, id`, [selected]);
     if (!rows.length) return {eventId: null, sections: []};
     const summary = {eventId: rows[0].eventId, total: 0, safe: 0, additional: 0, sections: []};
     for (const row of rows) {
@@ -211,9 +211,32 @@ async function ensureDeviceLifecycle(pool) {
   // Older registrations have no issuance timestamp. Their original browser cookies still expire normally.
   await pool.execute('UPDATE scanner_devices SET expiresAt=? WHERE expiresAt IS NULL', [Date.now() + 365 * 86400000]);
 }
+async function ensureBuildingOwnership(pool) {
+  for (const table of ['blocks', 'rooms', 'events', 'audit']) {
+    const [columns] = await pool.query(`SHOW COLUMNS FROM ${table} LIKE 'buildingId'`);
+    if (columns.length) continue;
+    try { await pool.query(`ALTER TABLE ${table} ADD COLUMN buildingId VARCHAR(40) NOT NULL DEFAULT 'cics'`); }
+    catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error; }
+  }
+  const [indexes] = await pool.query('SHOW INDEX FROM blocks');
+  const groups = new Map();
+  for (const index of indexes) {
+    if (Number(index.Non_unique) || index.Key_name === 'PRIMARY') continue;
+    if (!groups.has(index.Key_name)) groups.set(index.Key_name, []);
+    groups.get(index.Key_name)[Number(index.Seq_in_index) - 1] = index.Column_name;
+  }
+  const target = ['buildingId', 'program', 'code', 'term'];
+  if (![...groups.values()].some(columns => JSON.stringify(columns) === JSON.stringify(target))) {
+    await pool.query('ALTER TABLE blocks ADD UNIQUE KEY building_program_code_term (buildingId,program,code,term)');
+  }
+  for (const [name, columns] of groups) {
+    if (JSON.stringify(columns) === JSON.stringify(['program', 'code', 'term'])) await pool.query('ALTER TABLE blocks DROP INDEX `' + name.replaceAll('`', '``') + '`');
+  }
+}
 async function migrate(pool) {
   for (const sql of [...migrations, sessionMigration]) await pool.query(sql);
   await ensureAuthEpoch(pool);
+  await ensureBuildingOwnership(pool);
   await ensureDeviceLifecycle(pool);
 }
 async function initialize() {
@@ -255,6 +278,7 @@ async function createStore({
   try {
     await pool.query('SELECT id FROM app_lock LIMIT 1');
     await ensureAuthEpoch(pool);
+  await ensureBuildingOwnership(pool);
     await ensureDeviceLifecycle(pool);
     try {
       await pool.query('SELECT tokenHash FROM app_sessions LIMIT 0');

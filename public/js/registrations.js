@@ -9,7 +9,7 @@ globalThis.SafeTapRegistrations = (() => {
     if (!root || state.user?.role !== 'admin') return;
     let busy = false;
     async function api(path, body) {
-      const response = await fetch('/api/' + path, {cache:'no-store', ...(body ? {method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},body:JSON.stringify(body)} : {})});
+      const response = await fetch('/api/' + path, {cache:'no-store', headers:{'X-Building-Id':state.building || 'cics', ...(body ? {'Content-Type':'application/json','X-CSRF-Token':state.csrf} : {})}, ...(body ? {method:'POST',body:JSON.stringify(body)} : {})});
       const result = await response.json(); if (!response.ok) throw Error(result.error); return result;
     }
     const notice = (message, error = false) => {

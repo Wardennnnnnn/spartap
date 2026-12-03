@@ -32,6 +32,12 @@ function createApplication(store, {
     });
     next();
   });
+  app.use('/api', (req, res, next) => {
+    try {
+      req.buildingId = domain.validBuilding(req.get('X-Building-Id') || req.query.buildingId || 'cics');
+      next();
+    } catch (error) { next(error); }
+  });
   const auth = createAuthentication(store);
   const {authenticate, originOK} = auth;
   const io = new Server(server, {
@@ -66,19 +72,20 @@ function createApplication(store, {
       const route = req.path.toLowerCase().replace(/\/+$/, '');
       if (route === '/state') tables = domain.TABLES.filter(table => table !== 'submissions' && (req.user.role === 'admin' || table !== 'audit'));
       else if (route === '/offline') tables = ['users', 'students', 'blocks', 'events'];
-      else if (/^\/events\/[^/]+(?:\/export)?$/.test(route)) tables = ['users', 'events', 'participants', 'checkins'];
-      else if (/^\/students\/[^/]+\/qr$/.test(route)) tables = ['users', 'students'];
+      else if (/^\/events\/[^/]+(?:\/export)?$/.test(route)) tables = ['users', 'blocks', 'rooms', 'students', 'events', 'participants', 'checkins'];
+      else if (/^\/students\/[^/]+\/qr$/.test(route)) tables = ['users', 'students', 'blocks', 'rooms'];
       if (tables) {
         req.db = await store.read(tables);
         const user = req.db.users.find(user => user.id === req.user.id && user.active);
         domain.need(user, 'Account inactive.', 401);
         req.user = user;
+        req.db = domain.buildingScope(req.db, req.buildingId);
       }
       next();
     } catch (error) { next(error); }
   });
   app.get('/api/state', async (req, res) => {
-    const snapshot = domain.snapshot(req.db, req.user);
+    const snapshot = domain.snapshot(req.db, req.user, req.buildingId);
     const links = await app.locals.schoolAuthRepository.readLinks();
     const emails = new Map(Object.entries(links).map(([email, link]) => [link.userId, email]));
     for (const account of [snapshot.user, ...snapshot.reps]) account.email = emails.get(account.id) || null;
@@ -94,6 +101,41 @@ function createApplication(store, {
       const result = await store.transact(db => {
         const user = db.users.find(u => u.id === req.user.id && u.active);
         domain.need(user, 'Account inactive.', 401);
+        // A queued upload belongs to its captured event, independently of the
+        // building currently selected in the operator's dashboard.
+        if (route !== '/api/sync') {
+          const scope = domain.buildingScope(db, req.buildingId);
+          const requireIn = (table, id) => {
+            // Let normal domain validation return its usual 404 for unknown
+            // identifiers. Only reject records that exist in another building.
+            if (id && db[table].some(row => row.id === id)) {
+              domain.need(scope[table].some(row => row.id === id), 'Record is outside the selected building.', 403);
+            }
+          };
+          if (route.startsWith('/api/students')) {
+            requireIn('students', req.params.id || req.body.id);
+            requireIn('blocks', req.body.blockId);
+            if (Array.isArray(req.body.rows)) for (const row of req.body.rows) if (row && typeof row === 'object') {
+              requireIn('students', row.id); requireIn('blocks', row.blockId);
+            }
+          }
+          if (route.startsWith('/api/classes')) {
+            requireIn('classes', req.params.id);
+            requireIn('blocks', req.body.blockId); requireIn('rooms', req.body.roomId); requireIn('students', req.body.studentId);
+            if (Array.isArray(req.body.ids)) for (const id of req.body.ids) requireIn('classes', id);
+          }
+          if (route === '/api/reps') {
+            const existing = db.users.find(row => row.id === req.body.id);
+            if (existing) domain.need(existing.role === 'rep' && existing.blockIds.some(id => scope.blocks.some(block => block.id === id)), 'Representative belongs to another building.', 403);
+            if (Array.isArray(req.body.blockIds)) for (const id of req.body.blockIds) requireIn('blocks', id);
+          }
+          if (route.startsWith('/api/events')) {
+            requireIn('events', req.params.id); requireIn('students', req.body.studentId); requireIn('rooms', req.body.roomId);
+          }
+          if (route.startsWith('/api/checkins')) {
+            requireIn('events', req.body.eventId); requireIn('checkins', req.params.id);
+          }
+        }
         return fn(db, user, req);
       }, scans ? {scans, userId: req.user.id} : {});
       io.emit('invalidate', {
@@ -108,7 +150,7 @@ function createApplication(store, {
   });
   require('./routes/directory')({mutation});
   require('./routes/attendance')({mutation});
-  app.get('/api/offline', (req, res) => res.json(offlinePack(req.db, req.user, req.query.version)));
+  app.get('/api/offline', (req, res) => res.json(offlinePack(req.db, req.user, req.query.version, req.buildingId)));
   require('./routes/reports')({app});
   app.get('/health', async (req, res) => {
     res.set('Cache-Control', 'no-store');

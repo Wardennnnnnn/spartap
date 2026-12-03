@@ -1,6 +1,12 @@
 'use strict';
 const {randomBytes, createHash} = require('node:crypto');
 const domain = require('./domain');
+const {directoryData} = require('./offline-directory');
+const inScannerBuilding = row => domain.buildingId(row) === 'cics';
+const activeScannerEvent = db => db.events.find(row => row.status === 'active' && inScannerBuilding(row));
+function eventDetails(event) {
+  return event ? Object.fromEntries(['id','name','area','type','startedAt'].map(key => [key,event[key]])) : null;
+}
 const hash = value => createHash('sha256').update(value).digest('hex');
 module.exports = function mountScanner({app, store, auth, io}) {
   const memory = new Map();
@@ -14,7 +20,26 @@ module.exports = function mountScanner({app, store, auth, io}) {
     else if (enabled && lastSeen >= Date.now() - 5 * 60000) status = 'active';
     return {status, lastSeen: lastSeen ? new Date(lastSeen).toISOString() : null, expiresAt: new Date(expiresAt).toISOString()};
   }
-  async function save(userId, row, previousToken) {
+  function registrationState(rows, userId, previousHash) {
+    const account = rows.find(row => row.userId === userId);
+    const valid = rows.filter(row => Number(row.expiresAt) > Date.now());
+    const thisBrowser = valid.some(row => row.userId === userId && row.tokenHash === previousHash);
+    const transferNeeded = !thisBrowser && valid.some(row => row.userId === userId || row.tokenHash === previousHash);
+    return {account, thisBrowser, transferNeeded};
+  }
+  const memoryRows = () => [...memory].map(([userId, row]) => ({userId,...row}));
+  async function registrationRows(conn, userId, previousHash) {
+    if (conn) return (await conn.execute('SELECT userId, tokenHash, lastSeen, expiresAt FROM scanner_devices WHERE userId=? OR tokenHash=?', [userId, previousHash]))[0];
+    return memoryRows();
+  }
+  async function save(userId, row, previousToken, mode) {
+    const previousHash = previousToken && /^[a-f0-9]{64}$/.test(previousToken) ? hash(previousToken) : '';
+    function mayEnroll(rows) {
+      const {thisBrowser, transferNeeded} = registrationState(rows, userId, previousHash);
+      if (thisBrowser || mode === 'auto' && transferNeeded) return false;
+      domain.need(!transferNeeded || mode === 'transfer', 'Confirm the scanner transfer before registering this browser.', 409);
+      return true;
+    }
     if (row) {
       row.lastSeen = Date.now();
       row.expiresAt = row.lastSeen + cookieOptions.maxAge;
@@ -24,6 +49,10 @@ module.exports = function mountScanner({app, store, auth, io}) {
       try {
         await conn.beginTransaction();
         await conn.query('SELECT id FROM app_lock WHERE id=1 FOR UPDATE');
+        if (row && !mayEnroll(await registrationRows(conn, userId, previousHash))) {
+          await conn.commit();
+          return false;
+        }
         if (row && previousToken && /^[a-f0-9]{64}$/.test(previousToken)) {
           await conn.execute('DELETE FROM scanner_devices WHERE tokenHash = ? AND userId <> ?', [hash(previousToken), userId]);
         }
@@ -33,11 +62,13 @@ module.exports = function mountScanner({app, store, auth, io}) {
       } catch (error) { await conn.rollback(); throw error; }
       finally { conn.release(); }
     } else {
+      if (row && !mayEnroll(memoryRows())) return false;
       if (row && previousToken && /^[a-f0-9]{64}$/.test(previousToken)) {
         for (const [owner, registered] of memory) if (owner !== userId && registered.tokenHash === hash(previousToken)) memory.delete(owner);
       }
       if (row) memory.set(userId, row); else memory.delete(userId);
     }
+    return true;
   }
   async function device(req) {
     const token = deviceToken(req);
@@ -54,7 +85,7 @@ module.exports = function mountScanner({app, store, auth, io}) {
       if (store.pool) await store.pool.execute('UPDATE scanner_devices SET lastSeen=? WHERE tokenHash=? AND userId=?', [Date.now(), hash(token), user.id]);
       else if (memory.get(user.id)?.tokenHash === hash(token)) memory.get(user.id).lastSeen = Date.now();
     }
-    return {user, csrf: row.csrf};
+    return {user, csrf: row.csrf, expiresAt:Number(row.expiresAt)};
   }
   const route = (method, path, fn) => app[method](path, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -64,38 +95,35 @@ module.exports = function mountScanner({app, store, auth, io}) {
     if (store.pool) { const [rows] = await store.pool.query('SELECT userId, lastSeen, expiresAt FROM scanner_devices'); return rows; }
     return [...memory].map(([userId, {lastSeen, expiresAt}]) => ({userId, lastSeen, expiresAt}));
   }
-  async function enroll(req, res, user) {
-    try { if ((await device(req)).user.id === user.id) return; } catch (error) { if (error.status !== 401) throw error; }
+  async function enroll(req, res, user, mode = 'auto') {
     const token = randomBytes(32).toString('hex'), csrf = randomBytes(24).toString('hex');
-    await save(user.id, {tokenHash: hash(token), csrf}, deviceToken(req));
-    res.cookie('spartap_scanner', token, cookieOptions);
+    if (await save(user.id, {tokenHash: hash(token), csrf}, deviceToken(req), mode)) res.cookie('spartap_scanner', token, cookieOptions);
   }
   app.locals.scannerAccess = {enroll, list: listDevices, snapshot: () => structuredClone([...memory.entries()]), clear: () => memory.clear()};
   route('get', '/api/scanner/status', async (req, res) => {
     const {user} = await auth.authenticate(req);
-    const row = store.pool
-      ? (await store.pool.execute('SELECT tokenHash, lastSeen, expiresAt FROM scanner_devices WHERE userId = ?', [user.id]))[0][0]
-      : memory.get(user.id);
     const token = deviceToken(req);
-    const details = lifecycle(row);
-    const registered = Boolean(row && details.status !== 'expired');
-    res.json({...details, registered, thisBrowser: Boolean(registered && token && row.tokenHash === hash(token))});
+    const previousHash = token ? hash(token) : '';
+    const rows = await registrationRows(store.pool, user.id, previousHash);
+    const {account, thisBrowser, transferNeeded} = registrationState(rows, user.id, previousHash);
+    const details = lifecycle(account);
+    res.json({...details, registered: Boolean(account && details.status !== 'expired'), thisBrowser, transferNeeded});
   });
   route('get', '/api/scanner/devices', async (req, res) => {
     const {user} = await auth.authenticate(req); domain.admin(user);
-    const db = await store.read(['users']);
+    const db = domain.buildingScope(await store.read(['users','blocks']),req.buildingId || 'cics');
     const devices = (await listDevices()).map(row => {
       const owner = db.users.find(u => u.id === row.userId);
+      if (!owner || owner.role === 'rep' && !owner.blockIds.some(id=>db.blocks.some(block=>block.id===id)) || owner.role === 'admin' && (req.buildingId || 'cics') !== 'cics') return null;
       return {userId: row.userId, name: owner?.name || 'Unknown account', username: owner?.username, active: Boolean(owner?.active), ...lifecycle(row, Boolean(owner?.active))};
-    });
+    }).filter(Boolean);
     res.json({devices});
   });
   route('post', '/api/scanner/register', async (req, res) => {
     const {user, session} = await auth.authenticate(req);
     domain.need(auth.originOK(req) && req.headers['x-csrf-token'] === session.csrf, 'Session verification failed.', 403);
-    const token = randomBytes(32).toString('hex'), csrf = randomBytes(24).toString('hex');
-    await save(user.id, {tokenHash: hash(token), csrf}, deviceToken(req));
-    res.cookie('spartap_scanner', token, cookieOptions).json({ok: true});
+    await enroll(req, res, user, req.body?.confirmTransfer === true ? 'transfer' : 'explicit');
+    res.json({ok:true});
   });
   route('post', '/api/scanner/revoke', async (req, res) => {
     const {user, session} = await auth.authenticate(req);
@@ -116,20 +144,30 @@ module.exports = function mountScanner({app, store, auth, io}) {
   });
   route('get', '/api/scanner', async (req, res) => {
     const {user, csrf} = await device(req);
-    let event;
-    if (store.scannerEvent) event = await store.scannerEvent();
-    else {
-      const db = await store.read(['events']);
-      const active = db.events.find(e => e.status === 'active');
-      event = active ? Object.fromEntries(['id', 'name', 'area', 'type', 'startedAt'].map(key => [key, active[key]])) : null;
-    }
-    res.json({userId: user.id, name: user.name, csrf, event});
+    const active = store.scannerEvent ? await store.scannerEvent('cics') : activeScannerEvent(await store.read(['events']));
+    res.json({userId: user.id, name: user.name, csrf, event:eventDetails(active)});
+  });
+  route('get', '/api/scanner/pack', async (req, res) => {
+    const {user, csrf, expiresAt} = await device(req);
+    const db = await store.read(['students','blocks','events']);
+    const active = activeScannerEvent(db);
+    const event = eventDetails(active);
+    const blocks = active ? db.blocks.filter(inScannerBuilding) : [];
+    const blockIds = new Set(blocks.map(block => block.id));
+    const directory = directoryData({students:db.students.filter(student => blockIds.has(student.blockId)), blocks});
+    const students = directory.students.map(student => ({
+      id:student.id, name:student.name, blockId:student.blockId,
+      qrHash:student.qrToken ? hash(student.qrToken) : null, nfcHash:student.nfcUid ? hash(student.nfcUid) : null
+    }));
+    const preparedAt = Date.now();
+    res.json({userId:user.id,name:user.name,csrf,event,students,blocks:blocks.map(({id,program,code})=>({id,program,code})),
+      preparedAt:new Date(preparedAt).toISOString(),expiresAt:new Date(Math.min(expiresAt,preparedAt+12*3600000)).toISOString()});
   });
   route('get', '/api/scanner/summary', async (req, res) => {
     const {user} = await device(req);
-    if (store.scannerSummary) return res.json(await store.scannerSummary());
+    if (store.scannerSummary) return res.json(await store.scannerSummary('cics'));
     const db = await store.read(['events', 'participants', 'checkins']);
-    const event = db.events.find(e => e.status === 'active');
+    const event = activeScannerEvent(db);
     if (!event) return res.json({eventId: null, sections: []});
     const summary = domain.eventSummary(db, event.id, user);
     const sections = new Map();
@@ -145,13 +183,18 @@ module.exports = function mountScanner({app, store, auth, io}) {
     const {user, csrf} = await device(req);
     domain.need(auth.originOK(req) && req.headers['x-csrf-token'] === csrf, 'Scanner verification failed.', 403);
     domain.need(['qr', 'nfc'].includes(req.body.method), 'Scan a QR or NFC credential.');
-    const input = {eventId: req.body.eventId, method: req.body.method, credential: req.body.credential, submissionId: req.body.submissionId, capturedAt: domain.now()};
+    const input = {eventId: req.body.eventId, method: req.body.method, credential: req.body.credential, submissionId: req.body.submissionId, capturedAt: req.body.capturedAt ?? domain.now(), studentId: req.body.studentId};
     const tokenHash = hash(deviceToken(req));
     const result = await store.transact(async db => {
       const current = db.users.find(u => u.id === user.id && u.active);
       domain.need(current, 'Account inactive.', 401);
-      const event = db.events.find(e => e.id === req.body.eventId && e.status === 'active');
-      domain.need(event, 'No active evacuation. Refresh the scanner.', 409);
+      const event = db.events.find(e => e.id === input.eventId && inScannerBuilding(e));
+      domain.need(event, 'Evacuation not found. Refresh the scanner.', 409);
+      if (!db.submissions.some(submission => submission.id === input.submissionId)) {
+        if (event.status !== 'active') {
+          domain.need(event.endedAt && typeof req.body.capturedAt === 'string' && Number.isFinite(Date.parse(req.body.capturedAt)), 'An original capture time is required for a closed evacuation. Ask an administrator to reconcile this scan.', 409);
+        }
+      }
       return domain.checkin(db, current, input);
     }, {scans: [input], userId: user.id, beforeLoad: async conn => {
       let valid;

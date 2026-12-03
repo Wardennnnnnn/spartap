@@ -23,12 +23,13 @@ module.exports = function mountDirectoryRoutes({mutation}) {
   mutation('/api/students/:id/rotate-qr', (db, user, req) => {
     domain.admin(user);
     const s = domain.byId(db.students, req.params.id);
+    domain.protectExpectedStudent(db, s.id);
     s.qrToken = randomBytes(24).toString('hex');
-    domain.audit(db, user, 'qr.rotated', s.studentNumber);
+    domain.audit(db, user, 'qr.rotated', s.studentNumber, domain.buildingId(domain.byId(db.blocks,s.blockId)));
     return {
       ok: true
     };
   });
-  mutation('/api/blocks', (db, user, req) => domain.saveBlock(db, user, req.body));
+  mutation('/api/blocks', (db, user, req) => domain.saveBlock(db, user, {...req.body, buildingId:req.buildingId || req.body.buildingId || 'cics'}));
   mutation('/api/reps', (db, user, req) => domain.saveRep(db, user, req.body));
 };

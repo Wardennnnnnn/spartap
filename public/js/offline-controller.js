@@ -8,10 +8,11 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
   const UPLOAD_DELAY = 5000;
   let uploadTimer;
 
-  const students = () => state.pack?.userId === state.user?.id ? state.pack.students : [];
+  const packMatchesBuilding = () => (state.pack?.buildingId || 'cics') === (state.building || 'cics');
+  const students = () => state.pack?.userId === state.user?.id && packMatchesBuilding() ? state.pack.students : [];
   function event() {
-    if (state.online) return state.data?.active?.event || null;
-    return state.pack?.userId === state.user?.id ? state.pack?.event || null : null;
+    if (state.online) return (state.data?.buildingId || 'cics') === (state.building || 'cics') ? state.data?.active?.event || null : null;
+    return state.pack?.userId === state.user?.id && packMatchesBuilding() ? state.pack?.event || null : null;
   }
 
   async function updateQueue(change) {
@@ -33,13 +34,9 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
     try {
       const activeEvent = event();
       if (!activeEvent) throw new Error('Connect and download an active event before scanning.');
-      if (!state.pack || state.pack.userId !== state.user.id) throw new Error('Connect once to save student IDs on this phone before scanning.');
+      if (!state.pack || state.pack.userId !== state.user.id || !packMatchesBuilding()) throw new Error('Connect once to save student IDs for this building before scanning.');
       const student = directory.resolve(students(), input);
       if (!student) throw new Error('ID not found in the downloaded student list. Update the list while connected.');
-      if (state.data?.active?.event.id === activeEvent.id && state.data.active.people.some(person => person.studentId === student.id && person.safe)) {
-        showResult('Already recorded · counted once', '', student.name);
-        return;
-      }
       const scan = {
         ...input,
         studentId: student.id,
@@ -78,7 +75,7 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
     clearTimeout(uploadTimer);
     uploadTimer = null;
     const ownerId = state.user.id;
-    let accepted = 0, rejected = 0, review = 0;
+    let accepted = 0, rejected = 0, review = 0, voided = 0;
     try {
       await updateQueue(rows => rows);
       if (!state.queue.length) return;
@@ -100,7 +97,7 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
         const {results} = await api('/sync', {scans});
         const sentIds = new Set(scans.map(scan => scan.submissionId));
         const acknowledged = new Map(results.filter(result => sentIds.has(result.submissionId) &&
-          ['confirmed', 'duplicate', 'review', 'rejected'].includes(result.status)).map(result => [result.submissionId, result]));
+          ['confirmed', 'duplicate', 'review', 'void', 'rejected'].includes(result.status)).map(result => [result.submissionId, result]));
         if (!acknowledged.size) throw new Error('Upload was not confirmed. Saved records will retry with the same IDs.');
         await updateQueue(rows => rows.flatMap(row => {
           const result = acknowledged.get(row.submissionId);
@@ -110,12 +107,13 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
         accepted += [...acknowledged.values()].filter(result => result.status !== 'rejected').length;
         rejected += [...acknowledged.values()].filter(result => result.status === 'rejected').length;
         review += [...acknowledged.values()].filter(result => result.status === 'review').length;
+        voided += [...acknowledged.values()].filter(result => result.status === 'void').length;
         // A partial response is retried on the next cycle, avoiding a tight loop.
         if (acknowledged.size < scans.length) break;
       }
       if (accepted || rejected) {
-        if (state.page !== 'scanner') showResult(`${accepted - review} saved to server or already recorded · ${review} waiting for administrator approval · ${rejected} need attention.`, rejected ? 'error' : '');
-        toast(`Sync: ${accepted - review} saved or already recorded · ${review} awaiting review · ${rejected} need attention.`);
+        if (state.page !== 'scanner') showResult(`${accepted - review - voided} saved to server or already recorded · ${review} waiting for administrator approval · ${rejected} need attention · ${voided} voided by administrator.`, rejected ? 'error' : '');
+        toast(`Sync: ${accepted - review - voided} saved or already recorded · ${review} awaiting review · ${rejected} need attention · ${voided} voided by administrator.`);
         // A failed dashboard refresh must not turn an acknowledged upload into
         // an apparent failure or put committed records back into the queue.
         await refresh(false).catch(() => {});
@@ -137,9 +135,10 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
   async function saveOfflinePack() {
     if (!state.user || !state.online) return;
     const ownerId = state.user.id;
+    const buildingId = state.building || 'cics';
     const version = state.data.offlineDirectoryVersion || state.data.directoryVersion;
     let pack;
-    if (state.pack?.userId === ownerId && version && state.pack.version === version) {
+    if (state.pack?.userId === ownerId && state.pack.buildingId === buildingId && version && state.pack.version === version) {
       // Headcounts change often; the full student download changes only when
       // names, blocks, active status or credentials change.
       const currentEvent = state.data.active?.event || null;
@@ -149,11 +148,11 @@ globalThis.SafeTapOffline = {create({state, device, directory, api, ui}) {
       }
       pack = {...state.pack, event: currentEvent};
     } else {
-      const knownVersion = state.pack?.userId === ownerId ? state.pack.version : null;
+      const knownVersion = state.pack?.userId === ownerId && state.pack.buildingId === buildingId ? state.pack.version : null;
       const downloaded = await api('/offline' + (knownVersion ? '?version=' + encodeURIComponent(knownVersion) : ''));
       pack = downloaded.unchanged ? {...state.pack, ...downloaded} : downloaded;
     }
-    if (state.user?.id !== ownerId || pack.userId !== ownerId) return;
+    if (state.user?.id !== ownerId || (state.building || 'cics') !== buildingId || pack.userId !== ownerId || pack.buildingId !== buildingId) return;
     await localSet('pack', pack);
     if (state.user?.id !== ownerId) return;
     state.pack = pack;
