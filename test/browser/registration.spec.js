@@ -54,3 +54,23 @@ test('Google retry page shows a clear error and working sign-in alternatives',as
  await expect(page.locator('#google')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('building selection hides CICS records on every page and restores them when returning',async({page},info)=>{
+ await page.request.post('/api/login',{data:{username:'admin',password:'SafeTapDemo123!'}});
+ await page.goto('/?signin=1');
+ await page.locator('[data-disclosure="building"] summary').click();
+ await page.locator('#building-picker').click();
+ await page.locator('[data-action="select-building"][data-id="steer"]').click();
+ await expect(page.locator('#page')).toContainText('STEER Hub Building');
+ await expect(page.locator('#page')).toContainText('No building data');
+ await expect(page.locator('#page')).not.toContainText('Browser test evacuation');
+ await expect(page.locator('[data-action="start-event"]')).toHaveCount(0);
+ await page.locator('button[data-page="enrollment"]:visible').click();
+ await expect(page.locator('#page')).toContainText('No building data');
+ await expect(page.locator('#registrations-root')).toHaveCount(0);
+ await page.screenshot({path:info.outputPath('other-building.png'),fullPage:true});
+ await page.locator('#building-picker').click();
+ await page.locator('[data-action="select-building"][data-id="cics"]').click();
+ await expect(page.locator('#page')).toContainText('Browser test evacuation');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

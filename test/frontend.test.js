@@ -914,7 +914,17 @@ test('building chooser keeps separate buildings and never reuses CICS rooms for 
   await e.run('action({dataset:{action:"select-building",id:"steer"}})');
   let html = e.node('#app').innerHTML;
   assert(html.includes('STEER Hub Building'));
-  assert(html.includes('No room data yet'));
+  assert(html.includes('No building data'));
+  for (const page of ['dashboard','attendance','students','team','history','offline','enrollment','scanner']) {
+    e.run(`state.page='${page}';render()`);
+    const scoped=e.node('#app').innerHTML;
+    assert(scoped.includes('No building data'));
+    assert(!scoped.includes(e.db.students[0].name));
+    assert(!scoped.includes('Recent arrivals'));
+    assert(!scoped.includes('Registered students'));
+    assert(!scoped.includes('data-action="start-event"'));
+    assert(!scoped.includes('data-action="import"'));
+  }
   assert(!html.includes('class="room-svg"'));
   assert(!html.includes('Original floor plan'));
   assert.equal(e.node('#modal').open, false);

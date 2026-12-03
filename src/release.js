@@ -4,6 +4,6 @@
 // SAFETAP_COMMIT during deployment; no credentials or DB settings are exposed.
 module.exports = {
   version: '1.1.0',
-  build: 'v54-registration-spacing',
+  build: 'v55-building-scope',
   commit: process.env.RENDER_GIT_COMMIT || process.env.SAFETAP_COMMIT || null
 };

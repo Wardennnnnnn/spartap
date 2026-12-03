@@ -446,7 +446,7 @@ async function action(el) {
   }
   if (a === 'close-modal') return $('#modal').close();
   if (a === 'more') {
-    return modal('More options', '', `<nav class="more-nav" aria-label="More pages">${visibleNav().filter(([page]) => !['dashboard', 'attendance', 'enrollment'].includes(page)).map(([page, symbol, label]) => btn(icon(symbol) + label, 'navigate', '', `data-page="${page}"`)).join('')}${btn(icon('scan') + 'Scanner access', 'scanner-access')}</nav><div class="more-account"><strong>${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${state.user.email ? `<small>${esc(state.user.email)}</small>` : ''}${btn(icon('logout') + 'Sign out', 'logout', '')}</div>`);
+    return modal('More options', '', `<nav class="more-nav" aria-label="More pages">${visibleNav().filter(([page]) => !['dashboard', 'attendance', 'enrollment'].includes(page)).map(([page, symbol, label]) => btn(icon(symbol) + label, 'navigate', '', `data-page="${page}"`)).join('')}${state.building === 'cics' ? btn(icon('scan') + 'Scanner access', 'scanner-access') : ''}</nav><div class="more-account"><strong>${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrator' : 'Class representative'}</small>${state.user.email ? `<small>${esc(state.user.email)}</small>` : ''}${btn(icon('logout') + 'Sign out', 'logout', '')}</div>`);
   }
   if (a === 'navigate') {
     await stopReaders();
@@ -474,7 +474,13 @@ async function action(el) {
   }
   if (a === 'select-building') {
     if (!BUILDINGS.some(building => building.id === id)) return;
+    await stopReaders();
     state.building = id;
+    state.report = null;
+    state.directoryBlock = '';
+    state.filterBlock = '';
+    state.filterProgram = '';
+    state.search = '';
     state.room = null;
     state.page = 'dashboard';
     state.panels.building = true;

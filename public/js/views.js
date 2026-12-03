@@ -39,6 +39,8 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     state.data.students = SafeTapDirectory.sort(state.data.students, state.data.blocks);
     state.data.blocks = [...state.data.blocks].sort((a,b) => a.code.localeCompare(b.code, 'en', {numeric:true}) || a.program.localeCompare(b.program));
     if (state.data.active) state.data.active.people = SafeTapDirectory.sort(state.data.active.people, state.data.blocks);
+    const building = BUILDINGS.find(item => item.id === state.building) || BUILDINGS[0];
+    const hasBuildingData = state.building === 'cics';
     const nav = visibleNav();
     const current = APP_NAV.find(([page]) => page === state.page);
     $('#app').innerHTML = `<a class="skip-link" href="#page">Skip to page content</a>
@@ -47,12 +49,12 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <div class="sidebar-brand">
       <div class="brand"><img src="/assets/spartap-icon.svg" alt="">SparTap
       </div>
-      <p>CICS · Alangilan
+      <p>${hasBuildingData ? 'CICS · Alangilan' : 'Alangilan'}
       </p>
       </div>
       <nav class="nav" aria-label="Main navigation">${nav.map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" class="${state.page === id ? 'active' : ''}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}
       </nav>
-      <div class="sidebar-bottom"><a class="sidebar-shortcut" href="/scanner.html">${icon('scan')}<span>Scanner setup</span>${icon('chevron')}</a>
+      <div class="sidebar-bottom">${hasBuildingData ? `<a class="sidebar-shortcut" href="/scanner.html">${icon('scan')}<span>Scanner setup</span>${icon('chevron')}</a>` : ''}
       <button type="button" class="scope-card building-picker" data-action="choose-building" aria-haspopup="dialog">${icon('building')}
       <span><strong>${esc(BUILDINGS.find(building => building.id === state.building)?.name || 'CICS Building')}</strong><small>Choose building</small></span>${icon('chevron')}
       </button>
@@ -66,14 +68,14 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       </aside>
       <main class="main">
       <header class="topbar"><span class="mobile-brand">SparTap</span>
-      <div class="breadcrumb">CICS <span>/</span> <strong>${esc(current?.[2] || 'Overview')}</strong>
+      <div class="breadcrumb">${esc(building.name)} <span>/</span> <strong>${esc(current?.[2] || 'Overview')}</strong>
       </div>
       <div class="top-right">${state.config.demo ? '<span class="demo-label">Demo</span>' : ''}${themeButton()}<span class="connection ${state.online ? '' : 'offline'}" role="status">${state.online ? 'Connected' : 'Offline'}</span>
       </div>
       </header>
       <div class="content">
-      <div id="connection-note">${connectionNotice()}</div>
-      <div id="page" data-page="${esc(state.page)}" tabindex="-1">${{
+      <div id="connection-note">${hasBuildingData ? connectionNotice() : ''}</div>
+      <div id="page" data-page="${esc(state.page)}" tabindex="-1">${!hasBuildingData ? heading('', esc(current?.[2] || 'Overview'), '') + `<section class="card" id="building-overview"><div class="card-header"><h2>${esc(building.name)}</h2>${btn('Choose building', 'choose-building', 'small', 'id="building-picker"')}</div><div class="card-body">${empty('No building data', '')}</div></section>` : {
       dashboard, attendance, scanner, students, team, history, offline, enrollment: () => state.user.role === 'admin' ? globalThis.SafeTapRegistrations?.view() || '' : heading('', 'Registration', 'Administrator access required.') + '<a class="btn primary" href="/scanner.html">Open emergency scanner</a>'
     }[state.page]()}
       </div>
@@ -83,7 +85,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
       <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
       </nav>
       </div>`;
-    if (state.page === 'enrollment' && state.user.role === 'admin') globalThis.SafeTapRegistrations?.mount(state);
+    if (hasBuildingData && state.page === 'enrollment' && state.user.role === 'admin') globalThis.SafeTapRegistrations?.mount(state);
   }
   function eventStrip() {
     const active = state.data.active;

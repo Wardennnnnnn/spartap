@@ -1,7 +1,7 @@
 'use strict';
 
-const VERSION = 'safetap-shell-v54-registration-spacing';
-const BUILD = '54-registration-spacing';
+const VERSION = 'safetap-shell-v55-building-scope';
+const BUILD = '55-building-scope';
 const SCRIPTS = [
   '/theme.js', '/app.js', '/js/device-store.js', '/js/assets.js',
   '/js/registrations.js', '/js/student-directory.js', '/js/scanners.js', '/js/offline-controller.js', '/js/views.js'
