@@ -1,6 +1,15 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const purpose = new URLSearchParams(location.search).get('reset') === '1' ? 'reset' : 'login';
+const oauthFailure = ({
+  expired:'This Google sign-in link expired or was already used. Select Continue with Google to try again.',
+  denied:'Google sign-in was not completed. Try again or use an email code.',
+  browser:'Google sign-in could not verify this browser. Restart sign-in in the same browser.',
+  incomplete:'Google did not complete sign-in. Try again or use an email code.',
+  account:'Use the school Google account linked to your SparTap account. Contact an administrator if access is blocked.',
+  verification:'Google could not verify this sign-in. Try again or use an email code.',
+  unavailable:'Google sign-in is unavailable. Use an email code or password.'
+})[new URLSearchParams(location.search).get('oauth_error')];
 let challenge, email, otpEnabled = false, googleEnabled = false, busy = false, resendAt = 0;
 $('purpose').value = purpose;
 $('password-fields').hidden = purpose !== 'reset';
@@ -44,7 +53,7 @@ api('options').then(options => {
   $('google-option').hidden = !googleEnabled || purpose === 'reset';
   otpEnabled = options.otp;
   $('email').placeholder = 'name@' + options.domain;
-  status(otpEnabled ? '' : 'Email codes unavailable. Use password sign-in.');
+  status(oauthFailure || (otpEnabled ? '' : 'Email codes unavailable. Use password sign-in.'), Boolean(oauthFailure));
   updateButtons();
 }).catch(error => status(error.message, true));
 async function sendCode() {

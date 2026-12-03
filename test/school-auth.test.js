@@ -129,3 +129,23 @@ test('state exposes linked emails only for the signed-in user and admin-visible 
  assert.equal(JSON.stringify(repState).includes(adminEmail),false);
  assert.equal(JSON.stringify(adminState).includes('private-subject'),false);
 });
+
+test('Google browser failures return to sign-in with distinct retry reasons and consume each flow once',async()=>{
+ const {req}=setup();
+ const fresh=async()=>{
+  const start=await req('google/start');
+  return {state:new URL(start.headers.location).searchParams.get('state'),cookie:[start.headers['set-cookie']].flat()[0].split(';')[0]};
+ };
+ const browser=await req('google/callback?state=invalid',undefined,{accept:'text/html'});
+ assert.equal(browser.status,303);assert.equal(browser.headers.location,'/school-login.html?oauth_error=browser');
+ let flow=await fresh();
+ const denied=await req(`google/callback?state=${flow.state}&error=access_denied`,undefined,{cookie:flow.cookie,accept:'text/html'});
+ assert.equal(denied.status,303);assert.equal(denied.headers.location,'/school-login.html?oauth_error=denied');
+ const replay=await req(`google/callback?state=${flow.state}&code=subject`,undefined,{cookie:flow.cookie,accept:'text/html'});
+ assert.equal(replay.headers.location,'/school-login.html?oauth_error=expired');
+ flow=await fresh();
+ const incomplete=await req(`google/callback?state=${flow.state}`,undefined,{cookie:flow.cookie,accept:'text/html'});
+ assert.equal(incomplete.headers.location,'/school-login.html?oauth_error=incomplete');
+ const json=await req('google/callback?state=invalid');
+ assert.equal(json.status,403);assert.match(json.data.error,/verification failed/);
+});

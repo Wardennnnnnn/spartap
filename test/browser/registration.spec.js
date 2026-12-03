@@ -42,3 +42,13 @@ test('student directory groups blocks and filters without overflow',async({page}
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
  await page.screenshot({path:info.outputPath('directory.png'),fullPage:true});
 });
+
+test('Google retry page shows a clear error and working sign-in alternatives',async({page})=>{
+ await page.route('**/api/auth/options',route=>route.fulfill({json:{otp:true,google:true,domain:'g.batstate-u.edu.ph'}}));
+ await page.goto('/school-login.html?oauth_error=expired');
+ await expect(page.locator('#status')).toContainText('expired or was already used');
+ await expect(page.locator('#email')).toBeVisible();
+ await expect(page.locator('#send')).toBeEnabled();
+ await expect(page.locator('#google')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});

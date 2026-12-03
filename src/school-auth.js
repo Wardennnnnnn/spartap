@@ -69,7 +69,14 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
  const route = (method, path, fn) => app[method](path, async (req,res,next) => {
   res.set('Cache-Control','no-store');
   try { if (method === 'post') D.need(originOK(req), 'Invalid request origin.',403); await fn(req,res); }
-  catch(error) { next(error); }
+  catch(error) {
+   if (path === '/api/auth/google/callback' && String(req.headers.accept || '').includes('text/html')) {
+    const reason = error.oauthReason || (error.status === 503 ? 'unavailable' : error.status === 403 ? 'account' : 'verification');
+    console.warn(JSON.stringify({event:'google_signin_failed',reason}));
+    return res.redirect(303, '/school-login.html?oauth_error=' + reason);
+   }
+   next(error);
+  }
  });
  async function admin(req) {
   const {user,session} = await authenticate(req); D.admin(user);
@@ -190,10 +197,12 @@ function mountSchoolAuth({app, store, authenticate, originOK, issueSession, conf
  route('get','/api/auth/google/callback',async (req,res)=>{
   D.need(googleEnabled,'Google sign-in is not configured yet.',503);
   const state=String(req.query.state||'');
-  D.need(/^[a-f0-9]{64}$/.test(state) && cookie(req)===state,'Google sign-in verification failed. Try again.',403);
+  if (!/^[a-f0-9]{64}$/.test(state) || cookie(req)!==state) throw Object.assign(new D.Fault('Google sign-in verification failed. Try again.',403), {oauthReason:'browser'});
   const flow=await repo(s=>{const f=s.flows[digest(state)];delete s.flows[digest(state)];return f;});
   res.clearCookie('spartap_oauth',cookieOptions);
-  D.need(flow && flow.expires>Date.now() && typeof req.query.code==='string','Google sign-in expired or was canceled.',401);
+  if (!flow || flow.expires<=Date.now()) throw Object.assign(new D.Fault('Google sign-in expired or was already used. Start a new sign-in.',401), {oauthReason:'expired'});
+  if (req.query.error) throw Object.assign(new D.Fault('Google sign-in was not completed. Retry or use an email code.',401), {oauthReason:'denied'});
+  if (typeof req.query.code!=='string' || !req.query.code) throw Object.assign(new D.Fault('Google did not return a sign-in code. Start a new sign-in.',401), {oauthReason:'incomplete'});
   let payload;
   try {
    if(verifyGoogle) payload=await verifyGoogle(req.query.code,flow);
