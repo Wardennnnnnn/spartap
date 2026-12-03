@@ -95,7 +95,8 @@ const APP_NAV = [
   ['team', 'team', 'Representatives'],
   ['history', 'history', 'Reports']
 ];
-const visibleNav = () => APP_NAV.filter(([page]) => state.user?.role === 'admin' || !['students', 'team', 'registrations'].includes(page));
+const ADMIN_PAGES = ['students', 'team', 'enrollment', 'registrations', 'history'];
+const visibleNav = () => APP_NAV.filter(([page]) => state.user?.role === 'admin' || !ADMIN_PAGES.includes(page));
 function friendlyError(message) {
   const known = {
     'Student/credential is not registered or is inactive.': 'This ID is not linked to an active student. Ask an administrator to check the student record.',

@@ -36,6 +36,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
     state.scanner?.stop()?.catch(() => {});
     if (!state.user || !state.data) return login();
     if (state.page === 'registrations') state.page = 'enrollment';
+    if (state.user.role !== 'admin' && ['students', 'team', 'enrollment', 'history'].includes(state.page)) state.page = 'dashboard';
     state.data.students = SafeTapDirectory.sort(state.data.students, state.data.blocks);
     state.data.blocks = [...state.data.blocks].sort((a,b) => a.code.localeCompare(b.code, 'en', {numeric:true}) || a.program.localeCompare(b.program));
     if (state.data.active) state.data.active.people = SafeTapDirectory.sort(state.data.active.people, state.data.blocks);
@@ -82,7 +83,7 @@ ${state.config.demo ? '<details class="demo-accounts"><summary>Demo accounts</su
 
       </div>
       </main>
-      <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
+      <nav class="mobile-nav" aria-label="Phone navigation">${APP_NAV.slice(0, 3).filter(([id]) => state.user.role === 'admin' || id !== 'enrollment').map(([id, symbol, name]) => `<button data-action="navigate" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></button>`).join('')}<button data-action="more" ${!['dashboard', 'attendance', 'enrollment'].includes(state.page) ? 'aria-current="page"' : ''}>${icon('more')}<span>More</span></button>
       </nav>
       </div>`;
     if (hasBuildingData && state.page === 'enrollment' && state.user.role === 'admin') globalThis.SafeTapRegistrations?.mount(state);
