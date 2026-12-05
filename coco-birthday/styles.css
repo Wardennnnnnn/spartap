@@ -140,6 +140,7 @@ main, .footer { position: relative; z-index: 1; }
 .like { min-width: 0; padding: 8px 8px 20px; border-bottom: 1px solid var(--line); }
 .like-icon { display: grid; height: 116px; place-items: center; margin-bottom: 12px; }
 .like-icon svg, .like-icon .capy-art { display: block; width: 98px; max-height: 112px; object-fit: contain; }
+.like-icon[data-like="pink"] { color: var(--pink); }
 .like h3 { margin: 0 0 7px; color: var(--pink-pale); font: 700 1.35rem/1.2 var(--display); }
 .like p { max-width: 30ch; margin: 0; color: var(--muted); font-size: .94rem; }
 
