@@ -63,6 +63,17 @@ function peonySvg() {
 </svg>`;
 }
 
+function ranunculusSvg() {
+  const petals = [[60,38,20,25],[43,48,18,24],[77,48,18,24],[35,66,16,22],[52,65,17,23],[68,65,17,23],[85,66,16,22],[44,82,14,19],[60,82,16,20],[76,82,14,19],[60,52,12,15]];
+  const layers = petals.map(([x,y,rx,ry], i) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${['#ff9fc7','#ff7fb5','#ffc0dc','#f86ca8'][i % 4]}" stroke="#ec639a" stroke-width="1.5" transform="rotate(${(i % 3 - 1) * 12} ${x} ${y})"/>`).join('');
+  return `<svg class="art" viewBox="0 0 120 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <path d="M60 160 C58 122 62 91 60 76" fill="none" stroke="#5fae6a" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cx="45" cy="123" rx="9" ry="16" transform="rotate(-30 45 123)" fill="#7cc47f"/>
+  <ellipse cx="75" cy="111" rx="8" ry="14" transform="rotate(25 75 111)" fill="#7cc47f"/>
+  <g>${layers}</g><circle cx="60" cy="57" r="5" fill="#ffd45a"/>
+</svg>`;
+}
+
 function heartSvg(size) {
   return `<svg class="art" width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="currentColor"/></svg>`;
 }
@@ -89,19 +100,20 @@ function makeItem(id, kind) {
     wrap.innerHTML = capySvg();
   } else {
     wrap.classList.add('flower-item');
-    const flowerName = kind === 'tulip' ? 'pink tulip' : 'pink peony';
+    const flowerName = kind === 'tulip' ? 'pink tulip' : kind === 'peony' ? 'pink peony' : 'pink ranunculus';
     wrap.setAttribute('aria-pressed', 'false');
     wrap.setAttribute('aria-label', 'Add ' + flowerName + ' to the bouquet');
     const bud = document.createElement('div');
     bud.className = 'bud-wrap';
-    bud.innerHTML = kind === 'tulip' ? tulipSvg() : peonySvg();
+    bud.innerHTML = kind === 'tulip' ? tulipSvg() : kind === 'peony' ? peonySvg() : ranunculusSvg();
     wrap.appendChild(bud);
   }
   return wrap;
 }
 
-['t1', 't2', 't3', 't4'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'tulip')));
-['p1', 'p2', 'p3', 'p4'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'peony')));
+['t1', 't2', 't3'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'tulip')));
+['p1', 'p2', 'p3'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'peony')));
+['r1', 'r2'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'ranunculus')));
 ['c1', 'c2'].forEach((id) => $('#capyRow').appendChild(makeItem(id, 'cap')));
 $('#bouquetCapy').innerHTML = capySvg();
 
@@ -110,7 +122,7 @@ const bouquetFlowers = $('#bouquetFlowers');
 const bouquetCapy = $('#bouquetCapy');
 const flowerItems = $$('.flower-item');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const bouquetStorageKey = 'coco19-bouquet-v1';
+const bouquetStorageKey = 'coco19-bouquet-v2';
 let collectedFlowers = new Set();
 const activeFlights = new Set();
 
@@ -125,7 +137,7 @@ function saveFlowers() {
   try { localStorage.setItem(bouquetStorageKey, JSON.stringify(Array.from(collectedFlowers))); } catch (_) { /* Storage can be disabled. */ }
 }
 
-function flowerArt(kind) { return kind === 'tulip' ? tulipSvg() : peonySvg(); }
+function flowerArt(kind) { return kind === 'tulip' ? tulipSvg() : kind === 'peony' ? peonySvg() : ranunculusSvg(); }
 
 function makeBouquetFlower(item, animateFrom) {
   const flower = document.createElement('span');
@@ -193,7 +205,8 @@ function collectFlower(item) {
   collectedFlowers.add(item.dataset.id);
   item.classList.add('collected');
   item.setAttribute('aria-pressed', 'true');
-  item.setAttribute('aria-label', 'Collected ' + (item.dataset.kind === 'tulip' ? 'pink tulip' : 'pink peony'));
+  const flowerName = item.dataset.kind === 'tulip' ? 'pink tulip' : item.dataset.kind === 'peony' ? 'pink peony' : 'pink ranunculus';
+  item.setAttribute('aria-label', 'Collected ' + flowerName);
   saveFlowers();
   updateCollectInfo(true);
   $('#bouquetPrompt').textContent = collectedFlowers.size === 8 ? 'She has a flower for every part of your day.' : 'She found one! Choose another flower for the bouquet.';
@@ -232,7 +245,8 @@ $('#resetGarden').addEventListener('click', () => {
   flowerItems.forEach((item) => {
     item.classList.remove('collected');
     item.setAttribute('aria-pressed', 'false');
-    item.setAttribute('aria-label', 'Add ' + (item.dataset.kind === 'tulip' ? 'pink tulip' : 'pink peony') + ' to the bouquet');
+    const flowerName = item.dataset.kind === 'tulip' ? 'pink tulip' : item.dataset.kind === 'peony' ? 'pink peony' : 'pink ranunculus';
+    item.setAttribute('aria-label', 'Add ' + flowerName + ' to the bouquet');
   });
   bouquetFlowers.replaceChildren();
   bouquetCapy.classList.remove('picking');
@@ -250,7 +264,8 @@ flowerItems.forEach((item) => {
   if (!collectedFlowers.has(item.dataset.id)) return;
   item.classList.add('collected');
   item.setAttribute('aria-pressed', 'true');
-  item.setAttribute('aria-label', 'Collected ' + (item.dataset.kind === 'tulip' ? 'pink tulip' : 'pink peony'));
+  const flowerName = item.dataset.kind === 'tulip' ? 'pink tulip' : item.dataset.kind === 'peony' ? 'pink peony' : 'pink ranunculus';
+  item.setAttribute('aria-label', 'Collected ' + flowerName);
   makeBouquetFlower(item, null);
 });
 updateCollectInfo(false);
