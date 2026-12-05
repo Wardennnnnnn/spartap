@@ -10,24 +10,24 @@ const randi = (a, b) => Math.floor(rand(a, b + 1));
 
 function capySvg() {
   return `<svg class="art" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-  <g class="c-tail"><ellipse cx="188" cy="186" rx="16" ry="9" transform="rotate(24 188 186)" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
-  <g class="c-leg c-leg1"><rect x="64" y="166" width="18" height="34" rx="9" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
-  <g class="c-leg c-leg2"><rect x="100" y="166" width="18" height="34" rx="9" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
-  <g class="c-leg c-leg3"><rect x="138" y="170" width="18" height="32" rx="9" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
-  <g class="c-leg c-leg4"><rect x="176" y="170" width="18" height="32" rx="9" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
-  <g class="c-body"><ellipse cx="120" cy="148" rx="78" ry="48" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/><ellipse cx="120" cy="166" rx="44" ry="26" fill="#f3d9b8" opacity="0.9"/></g>
+  <g class="c-tail"><ellipse cx="193" cy="181" rx="11" ry="7" transform="rotate(24 193 181)" fill="#cc9564" stroke="#a8754e" stroke-width="2"/></g>
+  <g class="c-leg c-leg1"><rect x="61" y="165" width="17" height="34" rx="8.5" fill="#c98f60" stroke="#a8754e" stroke-width="2"/></g>
+  <g class="c-leg c-leg2"><rect x="99" y="168" width="17" height="32" rx="8.5" fill="#c98f60" stroke="#a8754e" stroke-width="2"/></g>
+  <g class="c-leg c-leg3"><rect x="144" y="168" width="17" height="32" rx="8.5" fill="#c98f60" stroke="#a8754e" stroke-width="2"/></g>
+  <g class="c-leg c-leg4"><rect x="179" y="164" width="17" height="35" rx="8.5" fill="#c98f60" stroke="#a8754e" stroke-width="2"/></g>
+  <g class="c-body"><ellipse cx="126" cy="145" rx="82" ry="47" fill="#d5a06e" stroke="#a8754e" stroke-width="2"/><ellipse cx="137" cy="156" rx="43" ry="25" fill="#edc69c" opacity="0.82"/></g>
   <g class="c-head">
-    <circle cx="62" cy="88" r="40" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/>
-    <ellipse cx="26" cy="50" rx="12" ry="8" transform="rotate(-16 26 50)" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/>
-    <ellipse cx="98" cy="44" rx="10" ry="7" transform="rotate(14 98 44)" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/>
+    <path d="M25 62 Q26 47 43 46 L76 47 Q101 50 106 70 L106 91 Q101 110 83 116 L37 115 Q17 111 15 94 L15 77 Q16 67 25 62Z" fill="#d5a06e" stroke="#a8754e" stroke-width="2.5" stroke-linejoin="round"/>
+    <ellipse cx="39" cy="51" rx="8" ry="6" transform="rotate(-18 39 51)" fill="#d5a06e" stroke="#a8754e" stroke-width="2"/>
+    <ellipse cx="82" cy="53" rx="7" ry="5.5" transform="rotate(12 82 53)" fill="#d5a06e" stroke="#a8754e" stroke-width="2"/>
   </g>
   <g class="c-snout">
-    <ellipse cx="24" cy="110" rx="20" ry="26" fill="#f7e3c8" stroke="#d9b98c" stroke-width="1.5"/>
-    <ellipse cx="12" cy="104" rx="5" ry="7" fill="#e78ba0"/>
-    <circle cx="42" cy="76" r="6" fill="#fff"/><circle cx="42" cy="79" r="3" fill="#3a2a20"/>
-    <circle cx="62" cy="80" r="6" fill="#fff"/><circle cx="62" cy="83" r="3" fill="#3a2a20"/>
-    <line x1="10" y1="100" x2="0" y2="94" stroke="#c9a27a" stroke-width="2" stroke-linecap="round"/>
-    <line x1="34" y1="100" x2="44" y2="92" stroke="#c9a27a" stroke-width="2" stroke-linecap="round"/>
+    <path d="M18 88 Q28 83 47 88 L72 98 Q81 102 76 111 Q72 121 58 122 L28 116 Q12 111 12 101 Q12 93 18 88Z" fill="#edc69c" stroke="#b98559" stroke-width="1.5" stroke-linejoin="round"/>
+    <ellipse cx="15" cy="98" rx="7" ry="5.5" transform="rotate(-10 15 98)" fill="#49352c"/>
+    <circle cx="67" cy="72" r="5.5" fill="#fff"/><circle cx="68" cy="73" r="2.8" fill="#38271f"/>
+    <circle cx="91" cy="78" r="4.5" fill="#fff"/><circle cx="92" cy="79" r="2.4" fill="#38271f"/>
+    <path d="M17 110 Q32 119 47 118" fill="none" stroke="#a8754e" stroke-width="1.5" stroke-linecap="round"/>
+    <ellipse cx="45" cy="105" rx="5" ry="3" fill="#e78ba0" opacity=".7"/>
   </g>
 </svg>`;
 }
