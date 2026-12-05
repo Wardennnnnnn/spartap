@@ -12,66 +12,69 @@
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
-<div id="cursorDot" aria-hidden="true"></div>
-<div id="cursorRing" aria-hidden="true"></div>
 <div id="scrollProgress" aria-hidden="true"></div>
 
 <header class="nav" id="nav">
   <a class="logo" href="#top">Coco <span>19</span></a>
-  <nav class="nav-links">
-    <a href="#countdown">Countdown</a>
+  <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open navigation">
+    <span></span><span></span>
+  </button>
+  <nav class="nav-links" id="navLinks" aria-label="Main navigation">
+    <a href="#birthdayNote">A birthday note</a>
     <a href="#world">Her World</a>
     <a href="#letter">Letter</a>
   </nav>
-  <div class="bouquet" id="bouquetBadge">Bouquet <b>0</b>/8</div>
+  <div class="bouquet" id="bouquetBadge" role="group" aria-label="Bouquet progress: 0 of 8 flowers">
+    <span class="bouquet-label">Flowers</span><b id="bouquetCount">0</b><span>/8</span>
+  </div>
 </header>
 
 <main id="top">
   <section class="hero" id="hero">
-    <div class="hero-inner">
-      <p class="eyebrow" data-reveal style="transition-delay:0.1s">✿ a pink wonderland for coco</p>
-      <h1 class="hero-num" data-reveal style="transition-delay:0.2s">19</h1>
-      <h2 class="hero-title" data-reveal style="transition-delay:0.3s">Coco's 19th Birthday</h2>
-      <p class="hero-tag" data-reveal style="transition-delay:0.4s">tomorrow — a day of capybaras, tulips &amp; peonies</p>
-      <div class="hero-cta" data-reveal style="transition-delay:0.5s">
-        <a class="btn primary" href="#world" data-magnetic>Enter the wonderland</a>
-        <a class="btn ghost" href="#letter" data-magnetic>Make a wish</a>
+    <div class="hero-copy">
+      <div class="hero-inner">
+        <p class="hero-num" aria-hidden="true" data-reveal>19</p>
+        <h1 class="hero-title" data-reveal>Coco's 19th Birthday</h1>
+        <p class="hero-tag" data-reveal>A little corner of the world, filled with everything you love.</p>
+        <div class="hero-cta" data-reveal>
+          <a class="btn primary" href="#world">Explore the garden</a>
+          <a class="btn ghost" href="#letter">Read your letter</a>
+        </div>
       </div>
     </div>
-    <div class="hero-stage" id="stage"></div>
+    <figure class="hero-art" data-reveal>
+      <img src="assets/coco-capybara-hero.webp" alt="Coco's Roblox avatar standing beside a large, smiling capybara holding pink tulips." width="1200" height="810" fetchpriority="high">
+    </figure>
   </section>
 
-  <section id="countdown" class="countdown section">
-    <h2 data-reveal>Countdown to Coco's 19th</h2>
-    <p class="section-sub" data-reveal>Coco's birthday is tomorrow — one more day!</p>
-    <div class="count-boxes">
-      <div class="cb" data-reveal><div class="cb-num" id="cntDays">--</div><div class="cb-label">days</div></div>
-      <div class="cb" data-reveal><div class="cb-num" id="cntHours">--</div><div class="cb-label">hours</div></div>
-      <div class="cb" data-reveal><div class="cb-num" id="cntMins">--</div><div class="cb-label">minutes</div></div>
-      <div class="cb" data-reveal><div class="cb-num" id="cntSecs">--</div><div class="cb-label">seconds</div></div>
+  <section id="birthdayNote" class="birthday-note section">
+    <h2 data-reveal>A little celebration, whenever you need one.</h2>
+    <p class="section-sub" data-reveal>This wonderland will always be here to remind you how loved you are.</p>
+    <div class="celebration-lines" data-reveal aria-label="A little softer, a little brighter, a lot more capybara">
+      <span>A little softer</span><span>A little brighter</span><span>A lot more capybara</span>
     </div>
   </section>
 
   <section id="world" class="world section">
     <h2 data-reveal>Her World</h2>
-    <p class="section-sub" data-reveal>Everything Coco loves, living and clickable.</p>
+    <p class="section-sub" data-reveal>A few of Coco's favorite things, gathered into one little world.</p>
     <div class="likes">
-      <article class="like tilt" data-tilt data-reveal>
+      <article class="like" data-reveal>
         <div class="like-icon" data-like="capybara"></div>
         <h3>Capybaras</h3>
-        <p>The world's most chillest residents. Two of them live here now.</p>
+        <p>The world's chillest residents. Two of them live here now.</p>
       </article>
-      <article class="like tilt" data-tilt data-reveal>
+      <article class="like" data-reveal>
         <div class="like-icon" data-like="tulip"></div>
         <h3>Tulips</h3>
         <p>Spring's boldest little cups, all in pink.</p>
       </article>
-      <article class="like tilt" data-tilt data-reveal>
+      <article class="like" data-reveal>
         <div class="like-icon" data-like="peony"></div>
         <h3>Peonies</h3>
         <p>Fluffy clouds of petals — Coco's favorite softness.</p>
       </article>
-      <article class="like tilt" data-tilt data-reveal>
+      <article class="like" data-reveal>
         <div class="like-icon" data-like="pink"></div>
         <h3>Pink</h3>
         <p>Everything here is pinker. Much pinker.</p>
@@ -79,15 +82,29 @@
     </div>
     <div class="garden">
       <h3>The Garden</h3>
-      <p class="garden-sub">Click a flower or capybara to collect it.</p>
-      <div class="garden-row" id="gardenRow"></div>
-      <div class="capybaras-row" id="capyRow"></div>
-      <p class="collect-info">Collected <b id="collectCount">0</b> / 8</p>
-      <div class="bouquet-finale" id="bouquetFinale" aria-live="polite" aria-hidden="true">
-        <div class="bouquet-capy" id="bouquetCapy"></div>
-        <div class="bouquet-gift" id="bouquetGift"><span>For Coco</span><div class="bouquet-flowers"></div></div>
-        <p class="bouquet-message">A bouquet picked just for you, Coco 💗</p>
+      <p class="garden-sub">Choose eight flowers. Coco's capybara will gather them into a bouquet; her two friends are here for company.</p>
+      <div class="garden-row" id="gardenRow" role="group" aria-label="Eight flowers to add to the bouquet"></div>
+      <div class="capybaras-row">
+        <p class="capybaras-label">Say hi to the capybara friends</p>
+        <div id="capyRow" role="group" aria-label="Capybara friends"></div>
       </div>
+      <div class="bouquet-scene" id="bouquetScene">
+        <div class="bouquet-capy" id="bouquetCapy" aria-hidden="true"></div>
+        <div class="bouquet-stage">
+          <div class="bouquet-handoff" id="bouquetGift" aria-hidden="true">
+            <div class="bouquet-flowers" id="bouquetFlowers"></div>
+            <div class="bouquet-paper"></div>
+            <div class="bouquet-ribbon"></div>
+          </div>
+          <div class="bouquet-copy">
+            <p class="collect-info">Bouquet <b id="collectCount">0</b> of 8 flowers</p>
+            <p class="bouquet-prompt" id="bouquetPrompt">Pick a flower to help her get started.</p>
+            <p class="bouquet-message" id="bouquetMessage" role="status" aria-live="polite" aria-atomic="true"></p>
+            <button class="btn ghost reset-btn" id="resetGarden" type="button" disabled>Start over</button>
+          </div>
+        </div>
+      </div>
+      <p class="sr-only" id="collectionStatus" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
   </section>
 
@@ -95,11 +112,11 @@
     <h2 data-reveal>A little letter</h2>
     <blockquote class="letter-text" data-reveal>Come here, Coco.
 19 looks good on you.
-Tomorrow the world gets a little pinker, a little softer, a little more capybara.
+The world gets a little pinker, a little softer, a little more capybara when you're here.
 May your day be filled with tulips, peonies, and all the pink you love — and know that someone is cheering for you, endlessly.
 Happy 19th Birthday!</blockquote>
     <div class="hero-cta" data-reveal>
-      <button class="btn primary" type="button" id="wishBtn" data-magnetic>Make a wish 💗</button>
+      <button class="btn primary" type="button" id="wishBtn">Make a wish</button>
     </div>
   </section>
 </main>

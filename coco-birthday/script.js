@@ -9,7 +9,7 @@ const randi = (a, b) => Math.floor(rand(a, b + 1));
 /* ================= SVG art ================= */
 
 function capySvg() {
-  return `<svg class="art" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+  return `<svg class="art" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <g class="c-tail"><ellipse cx="188" cy="186" rx="16" ry="9" transform="rotate(24 188 186)" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
   <g class="c-leg c-leg1"><rect x="64" y="166" width="18" height="34" rx="9" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
   <g class="c-leg c-leg2"><rect x="100" y="166" width="18" height="34" rx="9" fill="#e3b27e" stroke="#b07a4e" stroke-width="2"/></g>
@@ -40,7 +40,7 @@ function tulipSvg() {
   for (let i = 0; i < 6; i++) {
     petals2 += `<g transform="rotate(${i * 60 + 30} 60 60)"><ellipse cx="60" cy="60" rx="11" ry="22" fill="#ff5f9e" stroke="#e0448a" stroke-width="2"/></g>`;
   }
-  return `<svg class="art" viewBox="0 0 120 160" xmlns="http://www.w3.org/2000/svg">
+  return `<svg class="art" viewBox="0 0 120 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <path d="M60 160 C58 120 62 90 60 56" fill="none" stroke="#5fae6a" stroke-width="5" stroke-linecap="round"/>
   <ellipse cx="46" cy="118" rx="10" ry="18" transform="rotate(-28 46 118)" fill="#7cc47f"/>
   <ellipse cx="74" cy="106" rx="9" ry="15" transform="rotate(24 74 106)" fill="#7cc47f"/>
@@ -55,7 +55,7 @@ function peonySvg() {
   blobs.forEach(([x, y, r], i) => {
     cs += `<circle cx="${x}" cy="${y}" r="${r}" fill="${['#ffc2dd','#ff8fc0','#ffb3d9','#ffd6e8'][i % 4]}"/>`;
   });
-  return `<svg class="art" viewBox="0 0 140 160" xmlns="http://www.w3.org/2000/svg">
+  return `<svg class="art" viewBox="0 0 140 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <path d="M70 160 C68 118 72 88 70 56" fill="none" stroke="#5fae6a" stroke-width="5" stroke-linecap="round"/>
   <ellipse cx="52" cy="118" rx="10" ry="16" transform="rotate(-26 52 118)" fill="#7cc47f"/>
   <ellipse cx="90" cy="108" rx="9" ry="14" transform="rotate(24 90 108)" fill="#7cc47f"/>
@@ -67,14 +67,6 @@ function heartSvg(size) {
   return `<svg class="art" width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="currentColor"/></svg>`;
 }
 
-function giftSvg(size) {
-  return `<svg class="gift-art" width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-  <polygon points="4,8 12,2 20,8" fill="#ff8fc0" stroke="#e0448a" stroke-width="1.5" stroke-linejoin="round"/>
-  <rect x="4" y="8" width="16" height="12" rx="2" fill="#ff5fa8" stroke="#e0448a" stroke-width="1.5"/>
-  <line x1="12" y1="8" x2="12" y2="20" stroke="#fff" stroke-width="2"/>
-</svg>`;
-}
-
 function fillLikeIcon(el) {
   const kind = el.dataset.like;
   if (kind === 'capybara') el.innerHTML = capySvg();
@@ -83,40 +75,23 @@ function fillLikeIcon(el) {
   else el.innerHTML = heartSvg(72);
 }
 
-/* ================= build hero stage art ================= */
-
-function addStageItem(svgHtml, left, top, size) {
-  const d = document.createElement('div');
-  d.className = 'stage-item';
-  d.style.left = left;
-  d.style.top = top;
-  d.style.width = size + 'px';
-  d.innerHTML = svgHtml;
-  $('#stage').appendChild(d);
-}
-
-const stagePlan = [
-  [capySvg(), '8%', '16%', 110],
-  [capySvg(), '86%', '14%', 92],
-  [tulipSvg(), '30%', '70%', 92],
-  [peonySvg(), '58%', '66%', 104],
-  [tulipSvg(), '16%', '54%', 84],
-  [peonySvg(), '80%', '52%', 84]
-];
-stagePlan.forEach(([html, l, t, s]) => addStageItem(html, l, t, s));
-
 /* ================= build garden items ================= */
 
 function makeItem(id, kind) {
-  const wrap = document.createElement('div');
-  wrap.className = 'g-item treasure';
+  const wrap = document.createElement('button');
+  wrap.type = 'button';
+  wrap.className = 'g-item';
   wrap.dataset.id = id;
   wrap.dataset.kind = kind;
-  wrap.tabIndex = 0;
-  wrap.setAttribute('role', 'button');
   if (kind === 'cap') {
+    wrap.classList.add('garden-capy');
+    wrap.setAttribute('aria-label', id === 'c1' ? 'Say hi to the capybara' : 'Say hi to her capybara friend');
     wrap.innerHTML = capySvg();
   } else {
+    wrap.classList.add('flower-item');
+    const flowerName = kind === 'tulip' ? 'pink tulip' : 'pink peony';
+    wrap.setAttribute('aria-pressed', 'false');
+    wrap.setAttribute('aria-label', 'Add ' + flowerName + ' to the bouquet');
     const bud = document.createElement('div');
     bud.className = 'bud-wrap';
     bud.innerHTML = kind === 'tulip' ? tulipSvg() : peonySvg();
@@ -125,68 +100,161 @@ function makeItem(id, kind) {
   return wrap;
 }
 
-['t1', 't2', 't3'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'tulip')));
-['p1', 'p2', 'p3'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'peony')));
+['t1', 't2', 't3', 't4'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'tulip')));
+['p1', 'p2', 'p3', 'p4'].forEach((id) => $('#gardenRow').appendChild(makeItem(id, 'peony')));
 ['c1', 'c2'].forEach((id) => $('#capyRow').appendChild(makeItem(id, 'cap')));
+$('#bouquetCapy').innerHTML = capySvg();
 
-/* collect info */
-function updateCollectInfo() {
-  const n = document.querySelectorAll('.g-item.collected').length;
-  const countEl = $('#collectCount');
-  if (countEl) countEl.textContent = n;
-  const badge = $('#bouquetBadge b');
-  if (badge) badge.textContent = n;
+const bouquetScene = $('#bouquetScene');
+const bouquetFlowers = $('#bouquetFlowers');
+const bouquetCapy = $('#bouquetCapy');
+const flowerItems = $$('.flower-item');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const bouquetStorageKey = 'coco19-bouquet-v1';
+let collectedFlowers = new Set();
+const activeFlights = new Set();
+
+function readSavedFlowers() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(bouquetStorageKey) || '[]');
+    return Array.isArray(saved) ? saved.filter((id) => flowerItems.some((item) => item.dataset.id === id)) : [];
+  } catch (_) { return []; }
 }
 
-let bouquetFinished = false;
+function saveFlowers() {
+  try { localStorage.setItem(bouquetStorageKey, JSON.stringify(Array.from(collectedFlowers))); } catch (_) { /* Storage can be disabled. */ }
+}
 
-/* Click flowers to have the garden capybara collect them. */
-$$('.g-item').forEach((wrap) => {
-  wrap.addEventListener('click', () => {
-    if (wrap.classList.contains('collected')) return;
-    if (wrap.dataset.kind === 'cap') {
-      wrap.classList.add('hop');
-      setTimeout(() => wrap.classList.remove('hop'), 700);
-    }
-    wrap.classList.add('collected');
-    updateCollectInfo();
-    const r = wrap.getBoundingClientRect();
-    const capy = $('#bouquetCapy');
-    if (wrap.dataset.kind !== 'cap' && capy) {
-      const flower = document.createElement('span');
-      flower.className = 'picked-flower';
-      flower.innerHTML = wrap.dataset.kind === 'tulip' ? tulipSvg() : peonySvg();
-      flower.setAttribute('aria-hidden', 'true');
-      $('#bouquetGift .bouquet-flowers').appendChild(flower);
-      const box = capy.getBoundingClientRect();
-      const startX = r.left + r.width / 2, startY = r.top + r.height / 2;
-      flower.style.setProperty('--from-x', (startX - (box.left + box.width / 2)) + 'px');
-      flower.style.setProperty('--from-y', (startY - (box.top + box.height / 2)) + 'px');
-      flower.classList.add('flower-fly-in');
-      flower.addEventListener('animationend', () => flower.classList.remove('flower-fly-in'), { once: true });
-    }
-    spawnHearts(r.left + r.width / 2, r.top + r.height / 2, 5);
-    if (document.querySelectorAll('.g-item:not([data-kind="cap"]).collected').length === 6 && !bouquetFinished) {
-      bouquetFinished = true;
-      setTimeout(showBouquet, 650);
-    }
+function flowerArt(kind) { return kind === 'tulip' ? tulipSvg() : peonySvg(); }
+
+function makeBouquetFlower(item, animateFrom) {
+  const flower = document.createElement('span');
+  flower.className = 'bouquet-flower';
+  flower.dataset.id = item.dataset.id;
+  flower.innerHTML = flowerArt(item.dataset.kind);
+  flower.setAttribute('aria-hidden', 'true');
+  bouquetFlowers.appendChild(flower);
+
+  if (!animateFrom || reducedMotion.matches) {
+    flower.classList.add('landed');
+    return;
+  }
+
+  const target = flower.getBoundingClientRect();
+  const startX = animateFrom.left + animateFrom.width / 2;
+  const startY = animateFrom.top + animateFrom.height / 2;
+  const endX = target.left + target.width / 2;
+  const endY = target.top + target.height / 2;
+  const flight = document.createElement('span');
+  flight.className = 'flower-flight';
+  flight.innerHTML = flowerArt(item.dataset.kind);
+  flight.setAttribute('aria-hidden', 'true');
+  flight.style.left = startX + 'px';
+  flight.style.top = startY + 'px';
+  document.body.appendChild(flight);
+
+  requestAnimationFrame(() => {
+    const animation = flight.animate([
+      { transform: 'translate(-50%, -50%) scale(.72) rotate(-10deg)', opacity: .65 },
+      { transform: 'translate(calc(-50% + ' + (endX - startX) + 'px), calc(-50% + ' + (endY - startY) + 'px)) scale(1) rotate(0deg)', opacity: 1 }
+    ], { duration: 760, easing: 'cubic-bezier(.18,.72,.24,1)' });
+    activeFlights.add(animation);
+    animation.onfinish = () => { activeFlights.delete(animation); if (flower.isConnected) flower.classList.add('landed'); flight.remove(); };
+    animation.oncancel = () => { activeFlights.delete(animation); flight.remove(); };
   });
-  wrap.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      wrap.click();
-    }
+}
+
+function updateCollectInfo(announce) {
+  const count = collectedFlowers.size;
+  $('#collectCount').textContent = count;
+  $('#bouquetCount').textContent = count;
+  $('#bouquetBadge').setAttribute('aria-label', 'Bouquet progress: ' + count + ' of 8 flowers');
+  $('#resetGarden').disabled = count === 0;
+  if (announce) $('#collectionStatus').textContent = count === 8
+    ? 'All eight flowers collected. The capybara is bringing Coco her bouquet.'
+    : count + ' of 8 flowers in the bouquet.';
+}
+
+function completeBouquet(announce) {
+  bouquetScene.classList.add('complete');
+  $('#bouquetGift').setAttribute('aria-hidden', 'false');
+  $('#bouquetPrompt').textContent = 'A little garden, gathered just for you.';
+  $('#bouquetMessage').textContent = 'A bouquet picked just for you, Coco.';
+  if (announce) {
+    const box = $('#bouquetGift').getBoundingClientRect();
+    spawnHearts(box.left + box.width / 2, box.top + box.height / 2, 18);
+  }
+}
+
+function collectFlower(item) {
+  if (collectedFlowers.has(item.dataset.id)) return;
+  const origin = item.getBoundingClientRect();
+  collectedFlowers.add(item.dataset.id);
+  item.classList.add('collected');
+  item.setAttribute('aria-pressed', 'true');
+  item.setAttribute('aria-label', 'Collected ' + (item.dataset.kind === 'tulip' ? 'pink tulip' : 'pink peony'));
+  saveFlowers();
+  updateCollectInfo(true);
+  $('#bouquetPrompt').textContent = collectedFlowers.size === 8 ? 'She has a flower for every part of your day.' : 'She found one! Choose another flower for the bouquet.';
+
+  bouquetCapy.classList.remove('picking');
+  void bouquetCapy.offsetWidth;
+  bouquetCapy.classList.add('picking');
+  setTimeout(() => {
+    if (collectedFlowers.has(item.dataset.id)) makeBouquetFlower(item, origin);
+  }, reducedMotion.matches ? 0 : 220);
+  setTimeout(() => bouquetCapy.classList.remove('picking'), reducedMotion.matches ? 0 : 760);
+
+  if (collectedFlowers.size === 8) {
+    setTimeout(() => {
+      if (collectedFlowers.size === 8) completeBouquet(true);
+    }, reducedMotion.matches ? 0 : 1120);
+  }
+}
+
+flowerItems.forEach((item) => item.addEventListener('click', () => collectFlower(item)));
+
+$$('.garden-capy').forEach((item) => item.addEventListener('click', () => {
+  item.classList.remove('hop');
+  void item.offsetWidth;
+  item.classList.add('hop');
+  setTimeout(() => item.classList.remove('hop'), reducedMotion.matches ? 0 : 700);
+  const box = item.getBoundingClientRect();
+  if (!reducedMotion.matches) spawnHearts(box.left + box.width / 2, box.top + box.height / 2, 5);
+}));
+
+$('#resetGarden').addEventListener('click', () => {
+  activeFlights.forEach((animation) => animation.cancel());
+  activeFlights.clear();
+  collectedFlowers.clear();
+  try { localStorage.removeItem(bouquetStorageKey); } catch (_) { /* Storage can be disabled. */ }
+  flowerItems.forEach((item) => {
+    item.classList.remove('collected');
+    item.setAttribute('aria-pressed', 'false');
+    item.setAttribute('aria-label', 'Add ' + (item.dataset.kind === 'tulip' ? 'pink tulip' : 'pink peony') + ' to the bouquet');
   });
+  bouquetFlowers.replaceChildren();
+  bouquetCapy.classList.remove('picking');
+  bouquetScene.classList.remove('complete');
+  $('#bouquetGift').setAttribute('aria-hidden', 'true');
+  $('#bouquetPrompt').textContent = 'Pick a flower to help her get started.';
+  $('#bouquetMessage').textContent = '';
+  updateCollectInfo(false);
+  $('#collectionStatus').textContent = 'Garden reset. Choose eight flowers to build a new bouquet.';
 });
 
-function showBouquet() {
-  const finale = $('#bouquetFinale');
-  if (!finale) return;
-  finale.classList.add('show');
-  finale.setAttribute('aria-hidden', 'false');
-  const r = finale.getBoundingClientRect();
-  spawnHearts(r.left + r.width / 2, r.top + r.height / 2, 24);
-  spawnGifts(r.left + r.width / 2, r.top + r.height / 2, 10);
+collectedFlowers = new Set(readSavedFlowers());
+flowerItems.forEach((item) => {
+  if (!collectedFlowers.has(item.dataset.id)) return;
+  item.classList.add('collected');
+  item.setAttribute('aria-pressed', 'true');
+  item.setAttribute('aria-label', 'Collected ' + (item.dataset.kind === 'tulip' ? 'pink tulip' : 'pink peony'));
+  makeBouquetFlower(item, null);
+});
+updateCollectInfo(false);
+if (collectedFlowers.size === 8) completeBouquet(false);
+else if (collectedFlowers.size > 0) {
+  $('#bouquetPrompt').textContent = collectedFlowers.size + ' flowers gathered. Choose ' + (8 - collectedFlowers.size) + ' more.';
 }
 
 /* hearts burst helper */
@@ -204,64 +272,20 @@ function spawnHearts(x, y, n) {
   }
 }
 
-/* gift burst helper (for capybaras given to coco) */
-function spawnGifts(x, y, n) {
-  for (let i = 0; i < n; i++) {
-    const g = document.createElement('div');
-    g.className = 'gift-fly';
-    g.innerHTML = giftSvg(randi(18, 30));
-    g.style.left = x + 'px';
-    g.style.top = y + 'px';
-    g.style.setProperty('--dx', (Math.random() - 0.5) * 160 + 'px');
-    g.style.setProperty('--dy', (-30 - Math.random() * 80) + 'px');
-    document.body.appendChild(g);
-    g.addEventListener('animationend', () => g.remove());
-  }
-}
-
 const wishBtn = $('#wishBtn');
 if (wishBtn) {
   wishBtn.addEventListener('click', () => {
     const r = wishBtn.getBoundingClientRect();
-    spawnHearts(r.left + r.width / 2, r.top + r.height / 2, 14);
+    if (!reducedMotion.matches) spawnHearts(r.left + r.width / 2, r.top + r.height / 2, 8);
     if (!wishBtn.dataset.wished) {
       wishBtn.dataset.wished = '1';
-      wishBtn.textContent = 'Wish received 💗';
+      wishBtn.textContent = 'Wish sent';
     }
   });
 }
 
 /* like icons */
 $$('[data-like]').forEach(fillLikeIcon);
-
-/* countdown */
-const target = new Date();
-target.setDate(target.getDate() + 1);
-target.setHours(0, 0, 0, 0);
-function pad(n) { return n < 10 ? '0' + n : n; }
-function updateCountdown() {
-  const now = new Date();
-  const diff = target.getTime() - now.getTime();
-  const cSec = $('#countdown');
-  if (diff <= 0) {
-    if (cSec) cSec.classList.add('passed');
-    ['cntDays', 'cntHours', 'cntMins', 'cntSecs'].forEach((id) => { const el = $('#' + id); if (el) el.textContent = '00'; });
-    return;
-  }
-  if (cSec) cSec.classList.remove('passed');
-  const s = Math.floor(diff / 1000);
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const elD = $('#cntDays'), elH = $('#cntHours'), elM = $('#cntMins'), elS = $('#cntSecs');
-  if (elD) elD.textContent = d;
-  if (elH) elH.textContent = pad(h);
-  if (elM) elM.textContent = pad(m);
-  if (elS) elS.textContent = pad(sec);
-}
-setInterval(updateCountdown, 1000);
-updateCountdown();
 
 /* scroll progress + nav state */
 function updateScrollUI() {
@@ -279,14 +303,17 @@ updateScrollUI();
 /* nav scroll-spy: highlight the nav link of the section in view */
 function updateNavSpy() {
   const probe = window.scrollY + window.innerHeight * 0.4;
-  $$('.nav-links a').forEach((a) => {
+  const links = $$('.nav-links a');
+  let activeId = links.length ? links[0].getAttribute('href') : null;
+  links.forEach((a) => {
     const id = a.getAttribute('href');
     if (!id || id.charAt(0) !== '#') return;
     const el = document.getElementById(id.slice(1));
     if (!el) return;
     const top = el.getBoundingClientRect().top + window.scrollY;
-    a.classList.toggle('active', top <= probe);
+    if (top <= probe) activeId = id;
   });
+  links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === activeId));
 }
 window.addEventListener('scroll', updateNavSpy, { passive: true });
 updateNavSpy();
@@ -300,6 +327,7 @@ const revealIO = new IntersectionObserver((entries) => {
     }
   });
 }, { threshold: 0.15 });
+document.documentElement.classList.add('reveal-ready');
 $$('[data-reveal]').forEach((el) => {
   // reveal immediately if already in view (helps first paint)
   const r = el.getBoundingClientRect();
@@ -310,80 +338,24 @@ $$('[data-reveal]').forEach((el) => {
   }
 });
 
-/* tilt on like cards */
-$$('[data-tilt]').forEach((el) => {
-  el.addEventListener('mousemove', (e) => {
-    const r = el.getBoundingClientRect();
-    const mx = ((e.clientX - r.left) / r.width) * 100;
-    const my = ((e.clientY - r.top) / r.height) * 100;
-    const rx = ((e.clientY + r.top) / r.height - 0.5) * -8;
-    const ry = ((e.clientX - r.left) / r.width - 0.5) * 8;
-    el.style.setProperty('--rx', rx + 'deg');
-    el.style.setProperty('--ry', ry + 'deg');
-    el.style.setProperty('--mx', mx + '%');
-    el.style.setProperty('--my', my + '%');
-  });
-  el.addEventListener('mouseleave', () => {
-    el.style.setProperty('--rx', '0deg');
-    el.style.setProperty('--ry', '0deg');
-  });
+/* Compact navigation on small screens */
+const navToggle = $('#navToggle');
+const navLinks = $('#navLinks');
+function closeNav() {
+  navToggle.setAttribute('aria-expanded', 'false');
+  navToggle.setAttribute('aria-label', 'Open navigation');
+  navLinks.classList.remove('open');
+}
+navToggle.addEventListener('click', () => {
+  const open = navToggle.getAttribute('aria-expanded') !== 'true';
+  navToggle.setAttribute('aria-expanded', String(open));
+  navToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+  navLinks.classList.toggle('open', open);
 });
-
-/* like cards: clickable -> hearts burst; keyboard accessible */
-$$('.like').forEach((el) => {
-  el.tabIndex = 0;
-  el.setAttribute('role', 'button');
-  const h3 = el.querySelector('h3');
-  el.setAttribute('aria-label', h3 ? h3.textContent : 'like');
-  el.addEventListener('click', () => {
-    const r = el.getBoundingClientRect();
-    spawnHearts(r.left + r.width / 2, r.top + r.height / 2, 8);
-  });
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      el.click();
-    }
-  });
-});
-
-/* magnetic buttons/links */
-$$('[data-magnetic]').forEach((el) => {
-  el.addEventListener('mousemove', (e) => {
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left - r.width / 2) / r.width;
-    const y = (e.clientY - r.top - r.height / 2) / r.height;
-    el.style.transform = 'translate(' + (x * 14) + 'px, ' + (y * 14) + 'px)';
-  });
-  el.addEventListener('mouseleave', () => {
-    el.style.transform = '';
-  });
-});
-
-/* custom cursor */
-const dot = $('#cursorDot');
-const ring = $('#cursorRing');
-let mx = innerWidth / 2, my = innerHeight / 2;
-let rx = mx, ry = my;
-window.addEventListener('mousemove', (e) => {
-  mx = e.clientX;
-  my = e.clientY;
-});
-(function loopCursor() {
-  rx += (mx - rx) * 0.18;
-  ry += (my - ry) * 0.18;
-  dot.style.transform = 'translate(' + mx + 'px, ' + my + 'px) translate(-50%,-50%)';
-  ring.style.transform = 'translate(' + rx + 'px, ' + ry + 'px) translate(-50%,-50%)';
-  requestAnimationFrame(loopCursor);
-})();
-
-/* hero stage parallax */
-const stage = $('#stage');
-window.addEventListener('mousemove', (e) => {
-  if (!stage) return;
-  const dx = (e.clientX - innerWidth / 2) / innerWidth;
-  const dy = (e.clientY - innerHeight / 2) / innerHeight;
-  stage.style.transform = 'translate(' + (dx * 40) + 'px, ' + (dy * 25) + 'px)';
+navLinks.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeNav));
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeNav(); });
+document.addEventListener('click', (event) => {
+  if (!navToggle.contains(event.target) && !navLinks.contains(event.target)) closeNav();
 });
 
 /* ================= canvas particle background ================= */
@@ -415,7 +387,7 @@ const PETAL_COLORS = ['#ff8fc7', '#ffb3d9', '#ff5fa8', '#ffc2dd', '#e0aaff'];
 let particles = [];
 
 function randPetal(x, y) {
-  return { kind: 'petal', x, y, vx: rand(-0.4, 0.4), vy: rand(0.1, 0.6), rot: rand(0, Math.PI * 2), vr: rand(-0.01, 0.01), phase: rand(0, 6.28), size: rand(4, 9), color: PETAL_COLORS[randi(0, 4)], ttl: rand(5, 10), born: 0 };
+  return { kind: 'petal', x, y, vx: rand(-0.4, 0.4), vy: rand(0.1, 0.6), rot: rand(0, Math.PI * 2), vr: rand(-0.01, 0.01), phase: rand(0, 6.28), size: rand(0.12, 0.2), color: PETAL_COLORS[randi(0, 4)], ttl: rand(5, 10), born: 0 };
 }
 function randStar(x, y) {
   return { kind: 'star', x, y, vx: rand(-0.1, 0.1), vy: rand(0.05, 0.3), rot: 0, vr: 0, phase: 0, size: rand(1, 2.5), color: '#ffffff', ttl: 6 + Math.random() * 4, born: 0 };
@@ -431,10 +403,10 @@ function spawnBokeh() {
   return { kind: 'bokeh', x, y, vx: rand(-0.1, 0.1), vy: rand(0.1, 0.4), rot: 0, vr: 0, phase: 0, r, g, ttl: 10 + Math.random() * 6, born: 0 };
 }
 
-for (let i = 0; i < 26; i++) { const p = randPetal(rand(0, W), rand(0, H)); p.born = performance.now(); particles.push(p); }
-for (let i = 0; i < 36; i++) { const p = randStar(rand(0, W), rand(0, H)); p.born = performance.now(); particles.push(p); }
-for (let i = 0; i < 14; i++) { const p = randSparkle(rand(0, W), rand(0, H)); p.born = performance.now(); particles.push(p); }
-for (let i = 0; i < 5; i++) { const p = spawnBokeh(); p.born = performance.now(); particles.push(p); }
+for (let i = 0; i < 14; i++) { const p = randPetal(rand(0, W), rand(0, H)); p.ttl = 0; p.born = performance.now(); particles.push(p); }
+for (let i = 0; i < 10; i++) { const p = randStar(rand(0, W), rand(0, H)); p.ttl = 0; p.born = performance.now(); particles.push(p); }
+for (let i = 0; i < 4; i++) { const p = randSparkle(rand(0, W), rand(0, H)); p.ttl = 0; p.born = performance.now(); particles.push(p); }
+for (let i = 0; i < 3; i++) { const p = spawnBokeh(); p.ttl = 0; p.born = performance.now(); particles.push(p); }
 
 function drawPetal(p) {
   ctx.save();
@@ -470,7 +442,9 @@ function drawSparkle(p) {
 }
 
 let lastTime = performance.now();
+let backgroundFrame = 0;
 function frame() {
+  if (document.hidden || reducedMotion.matches) { backgroundFrame = 0; return; }
   const now = performance.now();
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
@@ -480,7 +454,7 @@ function frame() {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.rot += p.vr * dt;
-    if (p.y < -20) { p.y = W + 20; p.x = rand(0, W); }
+    if (p.y < -20) { p.y = H + 20; p.x = rand(0, W); }
     if (p.x < -20) { p.x = W + 20; }
     if (p.x > W + 20) { p.x = -20; }
     if (p.y > H + 20) { p.y = -20; }
@@ -514,35 +488,27 @@ function frame() {
     }
     ctx.restore();
   }
-  requestAnimationFrame(frame);
+  backgroundFrame = requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-
-/* click burst on the background canvas */
-canvas.addEventListener('click', (e) => {
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
-  for (let i = 0; i < 26; i++) {
-    const p = randPetal(x, y);
-    const r = rand(0, Math.PI * 2);
-    const sp = rand(1, 3.5);
-    p.vx = Math.cos(r) * sp;
-    p.vy = Math.sin(r) * sp;
-    if (Math.random() < 0.5) p.kind = 'sparkle';
-    p.born = performance.now();
-    particles.push(p);
+if (!reducedMotion.matches) backgroundFrame = requestAnimationFrame(frame);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && backgroundFrame) {
+    cancelAnimationFrame(backgroundFrame);
+    backgroundFrame = 0;
   }
-  for (let i = 0; i < 10; i++) {
-    const p = randSparkle(x, y);
-    const r = rand(0, Math.PI * 2);
-    const sp = rand(0.5, 2.5);
-    p.vx = Math.cos(r) * sp;
-    p.vy = Math.sin(r) * sp - 1;
-    p.born = performance.now();
-    particles.push(p);
+  else if (!document.hidden && !reducedMotion.matches && !backgroundFrame) {
+    lastTime = performance.now();
+    backgroundFrame = requestAnimationFrame(frame);
   }
 });
-
-updateCollectInfo();
+reducedMotion.addEventListener?.('change', () => {
+  if (reducedMotion.matches && backgroundFrame) {
+    cancelAnimationFrame(backgroundFrame);
+    backgroundFrame = 0;
+    ctx.clearRect(0, 0, W, H);
+  } else if (!reducedMotion.matches && !document.hidden && !backgroundFrame) {
+    lastTime = performance.now();
+    backgroundFrame = requestAnimationFrame(frame);
+  }
+});
 })();
