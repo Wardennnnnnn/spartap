@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4b1019">
+  <title>School sign-in · SparTap</title>
+  <link rel="icon" href="/assets/spartap-icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/OpenSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/fonts.css?v=59-mobile-status">
+  <link rel="stylesheet" href="/styles.css?v=59-mobile-status">
+  <script src="/theme.js?v=59-mobile-status"></script>
+</head>
+<body>
+  <main class="login-page">
+    <section class="login-story" aria-label="SparTap evacuation check-ins">
+      <div class="login-brand-row">
+        <a class="brand" href="/"><img src="/assets/spartap-icon.svg" alt="" width="40" height="40">SparTap</a>
+        <button type="button" class="btn theme-toggle" id="theme" aria-label="Switch appearance"><span class="theme-label">Switch appearance</span></button>
+      </div>
+      <div class="login-message">
+        <h1>Track evacuation check-ins.</h1>
+        <p>Record student check-ins.</p>
+      </div>
+    </section>
+    <section class="login-panel" aria-labelledby="login-title">
+      <div class="login-box school-login-box">
+        <h2 id="login-title">School email sign-in</h2>
+        <p id="intro">Sign in with your linked school email.</p>
+        <div id="google-option" hidden>
+          <a class="btn auth-alternative" id="google" href="/api/auth/google/start">Continue with Google</a>
+          <div class="auth-divider"><span>or</span></div>
+        </div>
+        <select id="purpose" hidden aria-label="Sign-in purpose"><option value="login">Sign in</option><option value="reset">Reset password</option></select>
+        <form id="email-form">
+          <label class="field" for="email">School email<input type="email" id="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="191" aria-describedby="status"></label>
+          <button class="btn primary" id="send" disabled>Send code</button>
+        </form>
+        <form id="code-form" hidden>
+          <p class="auth-recipient" id="recipient"></p>
+          <label class="field" for="code">6-digit email code<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-describedby="status"></label>
+          <div id="password-fields" hidden>
+            <label class="field" for="password">New password<input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="password-help"></label>
+            <p class="auth-help" id="password-help">Use 12–128 characters.</p>
+            <label class="field" for="confirm-password">Confirm new password<input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label>
+          </div>
+          <button class="btn primary" id="verify">Sign in</button>
+          <div class="auth-code-actions"><button type="button" class="btn" id="resend">Resend code</button><button type="button" class="btn" id="change-email">Change email</button></div>
+        </form>
+        <p id="status" class="auth-status" role="status" aria-live="polite">Loading sign-in…</p>
+        <a id="reset-link" class="auth-reset-link" href="/school-login.html?reset=1">Forgot password?</a>
+        <p class="login-foot"><a href="/">Password sign-in</a></p>
+      </div>
+    </section>
+  </main>
+  <script src="/js/school-login.js?v=59-mobile-status"></script>
+</body>
+</html>

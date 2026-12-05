@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coco's 19th Birthday — The Pink Wonderland</title>
+<meta name="description" content="A dreamy, interactive 19th birthday website for Coco: capybaras, tulips, peonies and endless pink.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Quicksand:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="scrollProgress" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <a class="logo" href="#top">Coco <span>19</span></a>
+  <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open navigation">
+    <span></span><span></span>
+  </button>
+  <nav class="nav-links" id="navLinks" aria-label="Main navigation">
+    <a href="#birthdayNote">A birthday note</a>
+    <a href="#world">Her World</a>
+    <a href="#letter">Letter</a>
+  </nav>
+  <div class="bouquet" id="bouquetBadge" role="group" aria-label="Bouquet progress: 0 of 8 flowers">
+    <span class="bouquet-label">Flowers</span><b id="bouquetCount">0</b><span>/8</span>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" id="hero">
+    <div class="hero-copy">
+      <div class="hero-inner">
+        <p class="hero-num" aria-hidden="true" data-reveal>19</p>
+        <h1 class="hero-title" data-reveal>Coco's 19th Birthday</h1>
+        <p class="hero-tag" data-reveal>A little corner of the world, filled with everything you love.</p>
+        <div class="hero-cta" data-reveal>
+          <a class="btn primary" href="#world">Explore the garden</a>
+          <a class="btn ghost" href="#letter">Read your letter</a>
+        </div>
+      </div>
+    </div>
+    <figure class="hero-art" data-reveal>
+      <img src="assets/coco-capybara-hero.webp" alt="Coco's Roblox avatar standing beside a large, smiling capybara holding pink tulips." width="1200" height="810" fetchpriority="high">
+    </figure>
+  </section>
+
+  <section id="birthdayNote" class="birthday-note section">
+    <h2 data-reveal>A little celebration, whenever you need one.</h2>
+    <p class="section-sub" data-reveal>This wonderland will always be here to remind you how loved you are.</p>
+    <div class="celebration-lines" data-reveal aria-label="A little softer, a little brighter, a lot more capybara">
+      <span>A little softer</span><span>A little brighter</span><span>A lot more capybara</span>
+    </div>
+  </section>
+
+  <section id="world" class="world section">
+    <h2 data-reveal>Her World</h2>
+    <p class="section-sub" data-reveal>A few of Coco's favorite things, gathered into one little world.</p>
+    <div class="likes">
+      <article class="like" data-reveal>
+        <div class="like-icon" data-like="capybara"></div>
+        <h3>Capybaras</h3>
+        <p>The world's chillest residents. Two of them live here now.</p>
+      </article>
+      <article class="like" data-reveal>
+        <div class="like-icon" data-like="tulip"></div>
+        <h3>Tulips</h3>
+        <p>Spring's boldest little cups, all in pink.</p>
+      </article>
+      <article class="like" data-reveal>
+        <div class="like-icon" data-like="peony"></div>
+        <h3>Peonies</h3>
+        <p>Fluffy clouds of petals — Coco's favorite softness.</p>
+      </article>
+      <article class="like" data-reveal>
+        <div class="like-icon" data-like="pink"></div>
+        <h3>Pink</h3>
+        <p>Everything here is pinker. Much pinker.</p>
+      </article>
+    </div>
+    <div class="garden">
+      <h3>The Garden</h3>
+      <p class="garden-sub">Choose eight flowers. Coco's capybara will gather them into a bouquet; her two friends are here for company.</p>
+      <div class="garden-row" id="gardenRow" role="group" aria-label="Eight flowers to add to the bouquet"></div>
+      <div class="capybaras-row">
+        <p class="capybaras-label">Say hi to the capybara friends</p>
+        <div id="capyRow" role="group" aria-label="Capybara friends"></div>
+      </div>
+      <div class="bouquet-scene" id="bouquetScene">
+        <div class="bouquet-capy" id="bouquetCapy" aria-hidden="true"></div>
+        <div class="bouquet-stage">
+          <div class="bouquet-handoff" id="bouquetGift" aria-hidden="true">
+            <div class="bouquet-flowers" id="bouquetFlowers"></div>
+            <div class="bouquet-paper"></div>
+            <div class="bouquet-ribbon"></div>
+          </div>
+          <div class="bouquet-copy">
+            <p class="collect-info">Bouquet <b id="collectCount">0</b> of 8 flowers</p>
+            <p class="bouquet-prompt" id="bouquetPrompt">Pick a flower to help her get started.</p>
+          </div>
+        </div>
+        <div class="bouquet-handoff-final" id="handoffArt" aria-hidden="true">
+          <img src="assets/coco-bouquet-handoff.webp" alt="Coco's avatar happily accepts a pink bouquet from her oversized capybara friend." width="1100" height="730">
+        </div>
+        <p class="bouquet-message" id="bouquetMessage" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button class="btn ghost reset-btn" id="resetGarden" type="button" disabled>Start over</button>
+      </div>
+      <p class="sr-only" id="collectionStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+    </div>
+  </section>
+
+  <section id="letter" class="letter section">
+    <h2 data-reveal>A little letter</h2>
+    <blockquote class="letter-text" data-reveal>
+      <p>The eyes that I'm lost to,<br>
+      Have seen the wonders of life,<br>
+      A look into your eyes—I fell; oh so true,<br>
+      I've been truly blessed, oh what a sight</p>
+
+      <p>Your unique ways are truly remarkable,<br>
+      The comfort that you give makes my worries light,<br>
+      Like sunshine, you make the darkest days bearable,<br>
+      Continue to be the light of others, and to save your soon-to-be patients' lives</p>
+
+      <p>Of all the wonders that I've seen in this life,<br>
+      Meeting you is really a blessing, oh so true,<br>
+      May you continue to live a wonderful life,<br>
+      And experience the happiness that is meant for you</p>
+    </blockquote>
+    <div class="hero-cta" data-reveal>
+      <button class="btn primary" type="button" id="wishBtn">Make a wish</button>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  Made with 💗 for Coco · Enjoy the 19th!
+</footer>
+<script src="script.js"></script>
+</body>
+</html>
