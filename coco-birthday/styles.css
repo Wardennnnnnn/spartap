@@ -139,7 +139,7 @@ main, .footer { position: relative; z-index: 1; }
 .likes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 44px 0 82px; }
 .like { min-width: 0; padding: 8px 8px 20px; border-bottom: 1px solid var(--line); }
 .like-icon { display: grid; height: 116px; place-items: center; margin-bottom: 12px; }
-.like-icon svg { display: block; width: 98px; max-height: 112px; }
+.like-icon svg, .like-icon .capy-art { display: block; width: 98px; max-height: 112px; object-fit: contain; }
 .like h3 { margin: 0 0 7px; color: var(--pink-pale); font: 700 1.35rem/1.2 var(--display); }
 .like p { max-width: 30ch; margin: 0; color: var(--muted); font-size: .94rem; }
 
@@ -151,7 +151,7 @@ main, .footer { position: relative; z-index: 1; }
 .g-item { position: relative; display: grid; min-width: 0; min-height: 138px; justify-items: center; align-content: center; gap: 5px; padding: 12px 8px; border: 1px solid transparent; border-radius: 16px; color: var(--cream); background: transparent; cursor: pointer; transition: background-color .2s ease, border-color .2s ease, opacity .2s ease, transform .2s ease; }
 .flower-item::before { content: 'Add to bouquet'; color: var(--muted); font-size: .78rem; font-weight: 600; }
 .g-item:hover:not(.collected) { border-color: var(--line); background: rgba(255,255,255,.035); transform: translateY(-3px); }
-.g-item .art { display: block; width: 82px; max-height: 96px; }
+.g-item .art { display: block; width: 82px; max-height: 96px; object-fit: contain; }
 .flower-item .bud-wrap { grid-row: 1; display: grid; height: 98px; place-items: end center; }
 .g-item.collected { opacity: .54; }
 .g-item.collected::after { content: 'In bouquet'; position: absolute; top: 8px; right: 8px; color: var(--pink-pale); font-size: .67rem; font-weight: 700; }
@@ -160,18 +160,18 @@ main, .footer { position: relative; z-index: 1; }
 .capybaras-label { margin: 0; color: var(--muted); font-size: .88rem; }
 #capyRow { display: flex; gap: 8px; }
 .garden-capy { min-width: 58px; min-height: 58px; padding: 4px; }
-.garden-capy .art { width: 48px; height: 48px; }
+.garden-capy .art { width: 48px; height: 48px; object-fit: contain; }
 .garden-capy.hop { animation: capyHop .55s ease; }
 @keyframes capyHop { 0%,100% { transform: translateY(0); } 45% { transform: translateY(-12px) rotate(-4deg); } }
 
 /* The capybara's bouquet moment */
 .bouquet-scene { display: grid; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr); align-items: center; gap: clamp(20px, 5vw, 60px); margin-top: 8px; padding: 28px clamp(12px, 4vw, 38px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .bouquet-capy { width: min(100%, 205px); justify-self: center; transform-origin: 55% 85%; }
-.bouquet-capy > svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 14px rgba(5,2,8,.2)); }
+.bouquet-capy > .capy-art { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 14px rgba(5,2,8,.2)); }
 .bouquet-capy.picking { animation: capyPick .72s ease-in-out; }
-.bouquet-capy.picking .c-head { transform-box: fill-box; transform-origin: 75% 85%; animation: capySniff .72s ease-in-out; }
+.bouquet-capy.picking .capy-art { transform-origin: 42% 48%; animation: capySniff .72s ease-in-out; }
 @keyframes capyPick { 0%,100% { translate: 0 0; } 35% { translate: 16px 2px; } 68% { translate: 16px 0; } }
-@keyframes capySniff { 0%,100% { rotate: 0deg; } 38%,62% { rotate: 10deg; } }
+@keyframes capySniff { 0%,100% { rotate: 0deg; } 38%,62% { rotate: 2deg; } }
 .bouquet-stage { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); align-items: center; gap: clamp(20px, 4vw, 48px); }
 .bouquet-handoff-final { display: none; width: min(100%, 780px); grid-column: 1 / -1; justify-self: center; }
 .bouquet-handoff-final img { display: block; width: 100%; height: auto; filter: drop-shadow(0 14px 20px rgba(5,2,8,.2)); }
@@ -227,7 +227,7 @@ main, .footer { position: relative; z-index: 1; }
   .likes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; }
   .like { display: grid; grid-template-columns: 96px minmax(0,1fr); align-items: center; column-gap: 16px; padding: 8px 0 18px; }
   .like-icon { grid-row: span 2; height: 96px; margin: 0; }
-  .like-icon svg { width: 80px; max-height: 90px; }
+  .like-icon svg, .like-icon .capy-art { width: 80px; max-height: 90px; }
   .like h3 { align-self: end; }
   .like p { align-self: start; }
 }
@@ -263,7 +263,7 @@ main, .footer { position: relative; z-index: 1; }
   .likes { gap: 12px 18px; margin: 34px 0 60px; }
   .like { grid-template-columns: 70px minmax(0,1fr); column-gap: 12px; }
   .like-icon { height: 75px; }
-  .like-icon svg { width: 66px; max-height: 72px; }
+  .like-icon svg, .like-icon .capy-art { width: 66px; max-height: 72px; }
   .like h3 { font-size: 1.16rem; }
   .like p { font-size: .84rem; line-height: 1.45; }
   .garden-row { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; }
@@ -285,7 +285,7 @@ main, .footer { position: relative; z-index: 1; }
   .bouquet { font-size: .75rem; }
   .nav-toggle { width: 42px; height: 42px; flex-basis: 42px; }
   .like { grid-template-columns: 58px minmax(0,1fr); column-gap: 8px; }
-  .like-icon svg { width: 56px; }
+  .like-icon svg, .like-icon .capy-art { width: 56px; }
   .like h3 { font-size: 1.05rem; }
   .like p { font-size: .8rem; }
   .bouquet-stage { grid-template-columns: 132px minmax(0,1fr); }
