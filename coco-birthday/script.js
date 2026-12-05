@@ -177,11 +177,11 @@ function updateCollectInfo(announce) {
 
 function completeBouquet(announce) {
   bouquetScene.classList.add('complete');
-  $('#bouquetGift').setAttribute('aria-hidden', 'false');
+  $('#handoffArt').setAttribute('aria-hidden', 'false');
   $('#bouquetPrompt').textContent = 'A little garden, gathered just for you.';
   $('#bouquetMessage').textContent = 'A bouquet picked just for you, Coco.';
   if (announce) {
-    const box = $('#bouquetGift').getBoundingClientRect();
+    const box = $('#handoffArt').getBoundingClientRect();
     spawnHearts(box.left + box.width / 2, box.top + box.height / 2, 18);
   }
 }
@@ -237,6 +237,7 @@ $('#resetGarden').addEventListener('click', () => {
   bouquetCapy.classList.remove('picking');
   bouquetScene.classList.remove('complete');
   $('#bouquetGift').setAttribute('aria-hidden', 'true');
+  $('#handoffArt').setAttribute('aria-hidden', 'true');
   $('#bouquetPrompt').textContent = 'Pick a flower to help her get started.';
   $('#bouquetMessage').textContent = '';
   updateCollectInfo(false);

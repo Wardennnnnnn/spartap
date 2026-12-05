@@ -99,10 +99,13 @@
           <div class="bouquet-copy">
             <p class="collect-info">Bouquet <b id="collectCount">0</b> of 8 flowers</p>
             <p class="bouquet-prompt" id="bouquetPrompt">Pick a flower to help her get started.</p>
-            <p class="bouquet-message" id="bouquetMessage" role="status" aria-live="polite" aria-atomic="true"></p>
-            <button class="btn ghost reset-btn" id="resetGarden" type="button" disabled>Start over</button>
           </div>
         </div>
+        <div class="bouquet-handoff-final" id="handoffArt" aria-hidden="true">
+          <img src="assets/coco-bouquet-handoff.webp" alt="Coco's avatar happily accepts a pink bouquet from her oversized capybara friend." width="1100" height="730" fetchpriority="low">
+        </div>
+        <p class="bouquet-message" id="bouquetMessage" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button class="btn ghost reset-btn" id="resetGarden" type="button" disabled>Start over</button>
       </div>
       <p class="sr-only" id="collectionStatus" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
@@ -110,11 +113,22 @@
 
   <section id="letter" class="letter section">
     <h2 data-reveal>A little letter</h2>
-    <blockquote class="letter-text" data-reveal>Come here, Coco.
-19 looks good on you.
-The world gets a little pinker, a little softer, a little more capybara when you're here.
-May your day be filled with tulips, peonies, and all the pink you love — and know that someone is cheering for you, endlessly.
-Happy 19th Birthday!</blockquote>
+    <blockquote class="letter-text" data-reveal>
+      <p>The eyes that I'm lost to,<br>
+      Have seen the wonders of life,<br>
+      A look into your eyes—I fell; oh so true,<br>
+      I've been truly blessed, oh what a sight</p>
+
+      <p>Your unique ways are truly remarkable,<br>
+      The comfort that you give makes my worries light,<br>
+      Like sunshine, you make the darkest days bearable,<br>
+      Continue to be the light of others, and to save your soon-to-be patients' lives</p>
+
+      <p>Of all the wonders that I've seen in this life,<br>
+      Meeting you is really a blessing, oh so true,<br>
+      May you continue to live a wonderful life,<br>
+      And experience the happiness that is meant for you</p>
+    </blockquote>
     <div class="hero-cta" data-reveal>
       <button class="btn primary" type="button" id="wishBtn">Make a wish</button>
     </div>
